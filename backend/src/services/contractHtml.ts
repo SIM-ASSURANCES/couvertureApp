@@ -86,6 +86,7 @@ export interface ContratRelaxMotoAuto {
 }
 
 export interface ContratRelaxVoyage {
+  orange?: boolean;
   numeroPolice: string;
   partenaire: string;
   dateDebut: string;
@@ -769,7 +770,7 @@ export async function renderContratRelaxVoyage(c: ContratRelaxVoyage): Promise<s
   const trajet = [c.lieuDepart, c.lieuArrivee].filter(Boolean).join(" → ");
   const cp = `
   ${header(c.numeroPolice)}
-  <h1>Bulletin de souscription — RELAXVOYAGE</h1>
+  <h1>Bulletin de souscription — ${c.orange ? "ASSURANCE VOYAGE" : "RELAXVOYAGE"}</h1>
   <div class="sub">Assurance Voyage · Distribué via ${val(c.partenaire)}</div>
 
   <h2>Conditions Particulières</h2>

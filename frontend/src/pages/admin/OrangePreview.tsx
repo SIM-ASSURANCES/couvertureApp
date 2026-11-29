@@ -24,7 +24,6 @@ type Prospect = {
   nom: string;
   prenom: string;
   telephone: string;
-  dateNaissance: string;
 };
 
 const PRODUITS: ProduitApercu[] = [
@@ -32,14 +31,6 @@ const PRODUITS: ProduitApercu[] = [
   { code: "orange_incendie_habitation", nom: "Forfait Incendie Habitation" },
   { code: "orange_voyage", nom: "Assurance Voyage" },
 ];
-
-function datePourAge(age: number): string {
-  const aujourdhui = new Date();
-  const annee = aujourdhui.getFullYear() - age;
-  const mois = aujourdhui.getMonth();
-  const jour = Math.min(aujourdhui.getDate(), new Date(annee, mois + 1, 0).getDate());
-  return `${annee}-${String(mois + 1).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
-}
 
 function ChampTexte({
   label,
@@ -105,7 +96,7 @@ function ChampTexte({
           {telephoneInvalide
             ? `Numéro invalide : ${value.length}/10 chiffres.`
             : dateInvalide
-              ? "Cette date ne respecte pas la limite d’âge."
+              ? "Cette date n’est pas valide."
               : hint ?? "Saisissez exactement 10 chiffres."}
         </span>
       )}
@@ -158,7 +149,6 @@ export default function OrangePreview() {
     nom: "",
     prenom: "",
     telephone: "",
-    dateNaissance: "",
   });
   const [accidents, setAccidents] = useState({
     profession: "",
@@ -203,8 +193,6 @@ export default function OrangePreview() {
         ? incendie.formule
         : voyage.formule;
   const formuleChoisie = formulesProduit.find((formule) => formule.id === formuleChoisieId);
-  const dateNaissanceMin = selectedCode === "orange_accidents_frais_medicaux" ? datePourAge(65) : undefined;
-  const dateNaissanceMax = datePourAge(15);
 
   if (!globalSuperAdmin) return <Navigate to="/admin" replace />;
 
@@ -400,16 +388,6 @@ export default function OrangePreview() {
               <ChampTexte label="Nom" value={prospect.nom} onChange={(value) => modifierProspect("nom", value)} required maxLength={120} />
               <ChampTexte label="Prénom" value={prospect.prenom} onChange={(value) => modifierProspect("prenom", value)} required maxLength={120} />
               <ChampTexte label="Téléphone" type="tel" value={prospect.telephone} onChange={(value) => modifierProspect("telephone", value)} required minLength={10} maxLength={10} />
-              <ChampTexte
-                label="Date de naissance"
-                type="date"
-                value={prospect.dateNaissance}
-                onChange={(value) => modifierProspect("dateNaissance", value)}
-                required
-                min={dateNaissanceMin}
-                max={dateNaissanceMax}
-                hint={selectedCode === "orange_accidents_frais_medicaux" ? "Âge autorisé : de 15 à 65 ans." : "Âge minimum : 15 ans."}
-              />
             </div>
           </section>
 

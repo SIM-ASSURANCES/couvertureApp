@@ -695,6 +695,7 @@ async function chargerDonneesVerifieesServeur(
   }
   if (type === "relaxvoyage") {
     return {
+      orange: s.produit.code === "orange_voyage", // titre « ASSURANCE VOYAGE »
       numeroPolice: d.numeroPolice ?? "",
       partenaire: d.partenaire,
       dateDebut,
