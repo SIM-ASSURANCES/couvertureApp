@@ -9,6 +9,7 @@
     "build": "tsc",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
+    "seed:orange-api": "tsx scripts/seed-orange-api-products.ts",
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {

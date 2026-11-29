@@ -1,3 +1,4 @@
+import { estProduitOrange } from "../../produitsOrange";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { clientApi, clientLogout, getClientUser } from "../../clientAuth";
@@ -229,6 +230,11 @@ export default function ClientDashboard() {
 
   /** Clic sur « Renouveler » : fenêtre de choix s'il y a quelque chose à choisir, sinon renouvellement direct. */
   function demanderRenouvellement() {
+    // Produits Orange Money : un seul moyen de paiement, pas de fenêtre de choix.
+    if (moi?.produitCode && estProduitOrange(moi.produitCode)) {
+      renouveler(undefined, "orange_money");
+      return;
+    }
     if (choixFormuleRenouvellement || choixMoyenRenouvellement) {
       setFormuleChoisie(
         choixFormuleRenouvellement ? formulesRenouvellement.formuleActuelle ?? formulesRenouvellement.options[0].formule : ""
@@ -583,7 +589,7 @@ export default function ClientDashboard() {
               {/* RelaxVoyage ne couvre qu'un trajet ponctuel (24h) : rien à
                   reconduire, une nouvelle couverture suppose un nouveau
                   voyage, donc une nouvelle souscription. */}
-              {moi.produitCode !== "relaxvoyage" && (
+              {moi.produitCode !== "relaxvoyage" && moi.produitCode !== "orange_voyage" && (
                 <button
                   onClick={demanderRenouvellement}
                   disabled={renouvellement}

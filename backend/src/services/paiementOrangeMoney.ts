@@ -7,6 +7,7 @@ import type { TentativeOrangeMoney } from "@prisma/client";
 import { prisma } from "../db.js";
 import { confirmerEcheance } from "./paiementWave.js";
 import { confirmerAccident } from "./accident.js";
+import { emettreWebhook } from "./partnerWebhook.js";
 import {
   initierPaiementOrangeMoney,
   interpreterStatutOrangeMoney,
@@ -114,6 +115,35 @@ export async function appliquerStatutOrangeMoney(
     }
     await prisma.paiement.update({ where: { id: p.id }, data: { orangeMoneyTransactionId: reference } });
     await confirmerEcheance({ ...p, orangeMoneyTransactionId: reference });
+    const souscription = await prisma.souscription.findUnique({
+      where: { id: p.souscriptionId },
+      include: { produit: { select: { code: true } } },
+    });
+    if (souscription?.canalVente === "api" && souscription.apiKeyId) {
+      await emettreWebhook(souscription.apiKeyId, "paiement.recu", {
+        souscriptionId: souscription.id,
+        referencePaiement: reference,
+        montant: p.montant,
+      }).catch((e) => console.error("[partnerWebhook] paiement.recu Orange Money", e));
+      if (souscription.waveStatut === "confirme") {
+        await emettreWebhook(souscription.apiKeyId, "souscription.confirmee", {
+          souscriptionId: souscription.id,
+          produit: souscription.produit.code,
+          numeroPolice: souscription.numeroPolice,
+          dateDebut: souscription.dateDebut,
+          dateFin: souscription.dateFin,
+          montantAReverser: souscription.montantAReverser,
+        }).catch((e) => console.error("[partnerWebhook] souscription.confirmee Orange Money", e));
+        await emettreWebhook(souscription.apiKeyId, "contrat.disponible", {
+          souscriptionId: souscription.id,
+          numeroPolice: souscription.numeroPolice,
+          carteUrl: `/api/partner/v1/souscriptions/${souscription.id}/carte.png`,
+          contratUrl: `/api/partner/v1/souscriptions/${souscription.id}/contrat.pdf`,
+          factureUrl: `/api/partner/v1/souscriptions/${souscription.id}/facture.pdf`,
+          facturesUrl: `/api/partner/v1/souscriptions/${souscription.id}/factures`,
+        }).catch((e) => console.error("[partnerWebhook] contrat.disponible Orange Money", e));
+      }
+    }
     return "paye";
   }
 

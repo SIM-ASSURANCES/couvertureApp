@@ -1,3 +1,4 @@
+import { PRODUITS_API_ORANGE } from "../services/partnerOrangeProducts.js";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
@@ -516,7 +517,7 @@ async function renouveler(req: AuthedRequest, res: import("express").Response) {
 
   const s = await prisma.souscription.findUnique({
     where: { id },
-    include: { produit: { select: { code: true } } },
+    include: { produit: { select: { code: true, apiOnly: true } } },
   });
   if (!s) return res.status(404).json({ error: "Introuvable" });
 
@@ -525,6 +526,13 @@ async function renouveler(req: AuthedRequest, res: import("express").Response) {
   // une nouvelle souscription, pas un renouvellement.
   if (s.produit.code === "relaxvoyage") {
     return res.status(400).json({ error: "RelaxVoyage ne se renouvelle pas : souscrivez un nouveau contrat pour votre prochain trajet." });
+  }
+  if (s.produit.code === PRODUITS_API_ORANGE.VOYAGE) {
+    return res.status(400).json({ error: "L'assurance Voyage ne se renouvelle pas : souscrivez un nouveau contrat pour votre prochain trajet." });
+  }
+  // Produits Orange Money : jamais de Wave (une ancienne application qui n'envoie pas de moyen est refusée).
+  if (s.produit.apiOnly && moyenPaiement !== "orange_money") {
+    return res.status(400).json({ error: "Ce contrat se renouvelle uniquement par Orange Money." });
   }
 
   // Produit à deux formules (RelaxAccidents Frais Médicaux, RelaxMoto/RelaxAuto) : le client choisit la

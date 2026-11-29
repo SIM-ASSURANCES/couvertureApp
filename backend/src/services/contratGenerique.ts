@@ -3,6 +3,7 @@ import type { Souscription, TarifProduit } from "@prisma/client";
 import { formuleRelaxAccidentsGenerale, surchargeMoyenDeplacementDetailRelaxAccidentsGenerale, type Classe, type CycleRelaxAccidentsGenerale } from "./relaxAccidentsGenerale.js";
 import { lirePersonnesAssureesSante, type PersonneAssureeSante } from "./assurancesSante.js";
 import { lireBeneficiaire, type BeneficiaireDeces } from "./beneficiaireDeces.js";
+import { garantiesVoyageOrangePourPrime } from "./partnerOrangeProducts.js";
 
 /**
  * Aplatit une souscription du modèle générique (RelaxMoto/Auto, RelaxAccidents
@@ -47,6 +48,8 @@ export interface DonneesContratGenerique {
   numeroPersonneContact: string | null;
   fraisSante: number | null;
   bagages: string | null;
+  profession: string | null;
+  typeConstruction: string | null;
   optionDeces: OptionDecesFraisMedicaux | null;
   // Capital Décès inclus dans la formule de RelaxAccidents Frais Médicaux (depuis le 2026-10-30) ;
   // null pour les autres produits et pour les souscriptions d'avant cette date.
@@ -126,11 +129,25 @@ export async function mapperSouscriptionGenerique(
 
   let fraisSante: number | null = null;
   let bagages: string | null = null;
-  if (s.produit.code === "relaxvoyage") {
+  if (s.produit.code === "relaxvoyage" || s.produit.code === "orange_voyage") {
     const tarif = await trouverTarifParPrime(s.produitId, s.montantPrime);
-    const infos = tarif?.donneesSpecifiques as { fraisSante?: number; bagages?: string } | null;
-    fraisSante = infos?.fraisSante ?? null;
-    bagages = infos?.bagages ?? null;
+    const donnees = s.produit.code === "orange_voyage"
+      ? garantiesVoyageOrangePourPrime(s.montantPrime, tarif?.donneesSpecifiques)
+      : tarif?.donneesSpecifiques;
+    const infos = donnees as {
+      fraisSante?: number;
+      fraisMedicaux?: number;
+      bagages?: string;
+      bagagesParKg?: number;
+      bagagesPoidsMaxKg?: number;
+      bagagesCapitalMax?: number;
+    } | null;
+    fraisSante = infos?.fraisSante ?? infos?.fraisMedicaux ?? null;
+    bagages =
+      infos?.bagages ??
+      (infos?.bagagesParKg && infos.bagagesPoidsMaxKg
+        ? `${infos.bagagesParKg} FCFA/kg, ${infos.bagagesPoidsMaxKg} kg maximum (${infos.bagagesCapitalMax ?? infos.bagagesParKg * infos.bagagesPoidsMaxKg} FCFA)`
+        : null);
   }
 
   // RelaxAccidents générale — tarif fixe (refonte 2026-08-31) : détail de la
@@ -206,6 +223,8 @@ export async function mapperSouscriptionGenerique(
     numeroPersonneContact: str("numeroPersonneContact"),
     fraisSante,
     bagages,
+    profession: str("profession"),
+    typeConstruction: str("typeConstruction"),
     optionDeces,
     capitalDeces,
     beneficiaire: lireBeneficiaire(d),

@@ -6,6 +6,7 @@ import { emettreFacture } from "./facture.js";
 import { DUREE_CONTRAT_SANTE_MOIS, estProduitSante, paiementBloqueParValidation } from "./assurancesSante.js";
 import { cycleDeSouscription, estProduitDommagesAvecPeriodicite } from "./periodiciteDommages.js";
 import { appliquerFormuleRenouvellement } from "./renouvellementFormule.js";
+import { dureeAccidentsOrangeMois, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 import type { Paiement } from "@prisma/client";
 
 /**
@@ -52,6 +53,10 @@ function dureeFormuleMois(produitCode: string, donneesSpecifiques: unknown): num
   }
   if (produitCode === "relaxaccidents_fraismedicaux") return 2;
   if (produitCode === "relaxaccidents_fraismedicaux_livreurs") return 1;
+  if (produitCode === PRODUITS_API_ORANGE.ACCIDENTS) {
+    return dureeAccidentsOrangeMois((donneesSpecifiques as { profession?: unknown } | null)?.profession);
+  }
+  if (produitCode === PRODUITS_API_ORANGE.INCENDIE) return 2;
   // Produits Assurances Dommages à devis ou tarif fixe (SecurPro, SecurHome,
   // SecurHome+, SecurMoto) : contrats annuels, renouvellements compris — sauf
   // si le souscripteur a choisi la prime MENSUELLE (décision 2026-10-16, voir
@@ -132,7 +137,7 @@ async function activerOuProlonger(p: Paiement): Promise<void> {
     // Police conservée si le renouvellement tombe dans le délai de grâce
     // (2 jours après l'échéance) ; police neuve au-delà. La carte NOVELIA suit
     // exactement la même règle — voir novelia.ts::renouvelerCarte.
-    const numeroPolice = formuleChangee ? newNumeroPolice() : numeroPoliceRenouvellement(s.numeroPolice, s.dateFin);
+    const numeroPolice = formuleChangee ? newNumeroPolice(s.produit.code) : numeroPoliceRenouvellement(s.numeroPolice, s.dateFin);
     const creerNouvellePolice = numeroPolice !== s.numeroPolice;
     // Période couverte par CE paiement, figée pour la facture : dateFin de la
     // souscription sera encore écrasée au renouvellement suivant.
@@ -185,13 +190,14 @@ async function activerOuProlonger(p: Paiement): Promise<void> {
       // n'est donc jamais renouvelable (voir POST /client/renouveler et
       // /assurances-branche/souscriptions/:id/relance-renouvellement, qui
       // rejettent ce produit).
-      const estRelaxVoyage = s.produit.code === "relaxvoyage";
+      const estRelaxVoyage =
+        s.produit.code === "relaxvoyage" || s.produit.code === PRODUITS_API_ORANGE.VOYAGE;
       if (estRelaxVoyage) {
         dateFin.setHours(dateFin.getHours() + 24);
       } else {
         dateFin.setMonth(dateFin.getMonth() + dureeFormuleMois(s.produit.code, s.donneesSpecifiques));
       }
-      const numeroPolice = newNumeroPolice();
+      const numeroPolice = newNumeroPolice(s.produit.code);
 
       // Accès espace client — ouvert à tous les produits formule unique SAUF
       // RelaxVoyage : couverture 24h non renouvelable, un compte n'aurait
@@ -218,7 +224,8 @@ async function activerOuProlonger(p: Paiement): Promise<void> {
         const message = estProduitSante(s.produit.code) ? messageClientSante : messageClientRelax;
         await sendSMS(s.telephone, message(numeroPolice, motDePasse, lienClientRelax()));
       } else {
-        await sendSMS(s.telephone, messageRelaxVoyageActive(s.prenom ?? "", numeroPolice));
+        const libelle = s.produit.code === PRODUITS_API_ORANGE.VOYAGE ? "assurance Voyage" : "RelaxVoyage";
+        await sendSMS(s.telephone, messageRelaxVoyageActive(s.prenom ?? "", numeroPolice, libelle));
       }
       await genererCarte(s.id).catch((err) => console.error("[carte] génération échouée pour", s.id, err));
       return;
@@ -229,7 +236,7 @@ async function activerOuProlonger(p: Paiement): Promise<void> {
 
     // Crée l'accès de l'espace client (identifiant = téléphone) à l'activation.
     const motDePasse = genererMotDePasseClient();
-    const numeroPolice = newNumeroPolice();
+    const numeroPolice = newNumeroPolice(s.produit.code);
 
     await prisma.souscription.update({
       where: { id: s.id },

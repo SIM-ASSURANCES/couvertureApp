@@ -27,6 +27,7 @@ const AgentDistributionDashboard = lazy(() => import("./pages/agent-distribution
 const AdminLayout = lazy(() => import("./components/layout/AdminLayout"));
 const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
 const Partenaires = lazy(() => import("./pages/admin/Partenaires"));
+const AdminOrangePreview = lazy(() => import("./pages/admin/OrangePreview"));
 const Carte = lazy(() => import("./pages/admin/Carte"));
 const ClientsIncendie = lazy(() => import("./pages/admin/ClientsIncendie"));
 const ClientsAccident = lazy(() => import("./pages/admin/ClientsAccident"));
@@ -122,6 +123,7 @@ export default function App() {
             >
               <Route index element={<AdminDashboard />} />
               <Route path="partenaires" element={<Partenaires />} />
+              <Route path="orange-preview" element={<AdminOrangePreview />} />
               <Route path="carte" element={<Carte />} />
               <Route path="incendie" element={<ClientsIncendie />} />
               <Route path="accident" element={<ClientsAccident />} />

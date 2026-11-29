@@ -1,3 +1,4 @@
+import { produitsDeGestion, sousBrancheDeGestion } from "../services/sousBranches.js";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
@@ -21,12 +22,12 @@ assurancesAccidentsRouter.use(requireAuth("admin"));
 const SOUS_BRANCHE = "ASSURANCES_ACCIDENTS";
 
 async function produitsSousBranche() {
-  return prisma.produit.findMany({ where: { sousBranche: SOUS_BRANCHE } });
+  return prisma.produit.findMany({ where: produitsDeGestion(SOUS_BRANCHE) });
 }
 
 async function resolveProduitId(code: string) {
   const p = await prisma.produit.findUnique({ where: { code } });
-  return p && p.sousBranche === SOUS_BRANCHE ? p.id : undefined;
+  return p && sousBrancheDeGestion(p) === SOUS_BRANCHE ? p.id : undefined;
 }
 
 /**

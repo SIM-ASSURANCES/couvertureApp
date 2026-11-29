@@ -10,12 +10,13 @@
 // Lecture seule : rien n'est créé ni modifié (pas même un identifiant client
 // manquant).
 
+import { estProduitOrange } from "./partnerOrangeProducts.js";
 import type { Prisma, Produit, TarifProduit } from "@prisma/client";
 import { prisma } from "../db.js";
 import { detailDePrime } from "./facture.js";
 import { numeroPoliceIncendieSynthetique } from "./notify.js";
 import { PRODUITS_COMMISSION_DYNAMIQUE } from "./commission.js";
-import { SOUS_BRANCHES_ASSURANCES, type SousBrancheAssurance } from "./sousBranches.js";
+import { SOUS_BRANCHES_ASSURANCES, produitsDeGestion, sousBrancheDeGestion, type SousBrancheAssurance } from "./sousBranches.js";
 
 export const NA = "NA";
 
@@ -185,7 +186,7 @@ interface References {
 async function chargerReferences(): Promise<References> {
   const [produits, tarifs, bareme, tAcc, tInc, params] = await Promise.all([
     prisma.produit.findMany({
-      where: { sousBranche: { in: [...SOUS_BRANCHES_ASSURANCES] } },
+      where: produitsDeGestion(),
       select: { id: true, code: true, libelle: true, sousBranche: true, tauxCommission: true },
     }),
     prisma.tarifProduit.findMany(),
@@ -251,6 +252,7 @@ function commissionGenerique(s: SouscriptionGenerique, ref: References): number 
   const primeNetteMensuelle =
     code === "securhome" ? (s.resultat as { primeNetteHT?: number } | null)?.primeNetteHT : undefined;
   const base = primeNetteMensuelle ?? ref.tarifParPrime.get(`${s.produitId}:${s.montantPrime}`)?.primeHT ?? s.montantPrime;
+  if (estProduitOrange(code)) return 0; // Produits Orange : aucune commission.
   return Math.round(base * (tauxPartenaire ?? s.produit.tauxCommission ?? TAUX_COMMISSION_DEFAUT) * n);
 }
 
@@ -299,7 +301,7 @@ async function ligneGenerique(s: SouscriptionGenerique, ref: References): Promis
     "Téléphone Assuré": texteOuNA(s.telephone),
     "Partenaire": texteOuNA(s.partenaire.nomResponsable || s.partenaire.nomCommerce),
     "Agent souscripteur": texteOuNA(s.agentDistribution?.nom),
-    "Catégorie": ASSURANCE_LIBELLE[s.produit.sousBranche ?? ""] ?? NA,
+    "Catégorie": ASSURANCE_LIBELLE[sousBrancheDeGestion(s.produit) ?? ""] ?? NA,
     "Produit": texteOuNA(s.produit.libelle),
     "N° police": texteOuNA(s.numeroPolice),
     // Pas de capital en Santé (garantie = taux de prise en charge) : NA.
@@ -472,7 +474,7 @@ export async function construireExportSim(
   const produitsGeneriques = modeles.has("generique")
     ? await prisma.produit.findMany({
         where: {
-          sousBranche: f.sousBranche ?? { in: [...SOUS_BRANCHES_ASSURANCES] },
+          ...produitsDeGestion(f.sousBranche),
           ...(f.produit ? { code: f.produit } : {}),
         },
         select: { id: true },

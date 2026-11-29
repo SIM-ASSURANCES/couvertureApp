@@ -184,6 +184,7 @@ async function resoudrePartenaireOuAgent(
   const p = await prisma.partenaire.findFirst({
     where: {
       statut: "actif",
+      orangeMoneyOnly: false,
       OR: [{ qrIncendie1000Token: token }, { qrIncendie2000Token: token }, { qrAccidentToken: token }],
     },
   });
@@ -195,7 +196,7 @@ async function resoudrePartenaireOuAgent(
   const a = await prisma.agentDistribution.findFirst({
     where: {
       statut: "actif",
-      partenaire: { statut: "actif" },
+      partenaire: { statut: "actif", orangeMoneyOnly: false },
       OR: [{ qrIncendie1000Token: token }, { qrIncendie2000Token: token }, { qrAccidentToken: token }],
     },
   });
@@ -228,7 +229,7 @@ async function resoudreQrCodeGenerique(codeProduit: string, token: string) {
     where: {
       token,
       actif: true,
-      partenaire: { statut: "actif" },
+      partenaire: { statut: "actif", orangeMoneyOnly: false },
       OR: [
         { produitId: produit.id },
         ...(produit.sousBranche ? [{ produitId: null, sousBranche: produit.sousBranche }] : []),
@@ -302,7 +303,7 @@ export async function construireChooserProduits(
 ) {
   const [produits, avecDesactives] = await Promise.all([
     prisma.produit.findMany({
-      where: { sousBranche },
+      where: { sousBranche, apiOnly: false },
       orderBy: { ordre: "asc" },
     }),
     // Produits désactivés spécifiquement pour CE partenaire (en plus de
@@ -528,7 +529,7 @@ publicRouter.get(
     // garde exactement la même valeur, donc résout ici sans que les
     // partenaires n'aient à réimprimer leur QR physique.
     const qr = await prisma.qrCode.findFirst({
-      where: { token, actif: true, partenaire: { statut: "actif" } },
+      where: { token, actif: true, partenaire: { statut: "actif", orangeMoneyOnly: false } },
       include: { produit: true, partenaire: { select: { id: true, nomCommerce: true } } },
     });
     if (qr) {

@@ -1,0 +1,185 @@
+.orange-preview {
+  width: 100%;
+  min-width: 0;
+}
+
+.orange-preview .card,
+.orange-preview .field,
+.orange-preview-grid > * {
+  min-width: 0;
+}
+
+.orange-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.orange-preview-media-grid {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.orange-preview-qr {
+  width: clamp(128px, 30vw, 180px);
+  aspect-ratio: 1;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+  background: #fff;
+}
+
+.orange-preview-link-details {
+  display: grid;
+  gap: 10px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.orange-preview-formula {
+  max-width: 360px;
+}
+
+@media (max-width: 520px) {
+  .orange-preview-grid,
+  .orange-preview-media-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .orange-preview-formula {
+    max-width: none;
+  }
+}
+
+/* Même présentation que le choix de produit public (pages/public/Souscription.tsx). */
+.orange-preview-cadre {
+  width: 100%;
+  max-width: 480px;
+  margin: 24px auto 0;
+  background: #fff;
+  color: #0f1b2d;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18);
+}
+
+.orange-preview-entete {
+  background: linear-gradient(135deg, #004b9c 0%, #16215e 100%);
+  padding: 28px 32px 24px;
+  color: #fff;
+}
+
+.orange-preview-entete img {
+  height: 48px;
+  max-width: 100%;
+  object-fit: contain;
+  margin-bottom: 16px;
+  display: block;
+}
+
+.orange-preview-titre {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.orange-preview-via {
+  font-size: 13px;
+  opacity: 0.8;
+  margin-top: 4px;
+}
+
+.orange-preview-corps {
+  padding: 28px 32px 32px;
+}
+
+.orange-preview-invite {
+  font-weight: 800;
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+
+.orange-preview-aide {
+  color: #5b6b80;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.orange-preview-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.orange-preview-produit {
+  width: 100%;
+  padding: 16px 20px;
+  border: 2px solid var(--border-strong, #dde3ec);
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.orange-preview-produit:hover:not(:disabled) {
+  border-color: #004b9c;
+}
+
+.orange-preview-produit:disabled {
+  cursor: default;
+  opacity: 0.6;
+  background: #f5f8fc;
+}
+
+.orange-preview-nom,
+.orange-preview-prix,
+.orange-preview-bientot {
+  display: block;
+}
+
+.orange-preview-nom {
+  font-weight: 700;
+  font-size: 15px;
+  color: #0f1b2d;
+}
+
+.orange-preview-prix {
+  font-size: 13px;
+  color: #5b6b80;
+  margin-top: 2px;
+}
+
+.orange-preview-bientot {
+  font-size: 12px;
+  font-weight: 600;
+  color: #b45309;
+  margin-top: 2px;
+}
+
+.orange-preview-fleche {
+  color: #004b9c;
+  font-size: 18px;
+}
+
+.orange-preview-retour {
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: 18px;
+  color: #004b9c;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .orange-preview-entete,
+  .orange-preview-corps {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}

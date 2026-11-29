@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { z, ZodError } from "zod";
-import { Prisma } from "@prisma/client";
+import { Prisma, TypeDocument } from "@prisma/client";
 import type { Produit } from "@prisma/client";
 import { prisma } from "../db.js";
 import { asyncHandler } from "../util.js";
@@ -20,12 +20,22 @@ import {
   catalogueDuPartenaire,
   PRODUITS_SOUSCRIPTION_API,
   PRODUITS_API_CALCULES,
+  filtreProduitsDuCanal,
   calculerCommissionApi,
   souscriptionGeneriqueDejaConfirmee,
   type ResolutionProduit,
 } from "../services/cataloguePartenaire.js";
 import { dateDebutPremiereActivation } from "../services/notify.js";
 import { confirmerEcheance } from "../services/paiementWave.js";
+import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney } from "../services/paiementOrangeMoney.js";
+import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
+import {
+  CODES_PRODUITS_API_ORANGE,
+  dureeAccidentsOrangeMois,
+  estProduitOrange,
+  garantiesVoyageOrangePourPrime,
+  PRODUITS_API_ORANGE,
+} from "../services/partnerOrangeProducts.js";
 import { optionsRenouvellement, produitAChoixDeFormule } from "../services/renouvellementFormule.js";
 import {
   djoganaDisponible,
@@ -167,7 +177,7 @@ partnerApiRouter.get(
   "/v1/catalogue",
   requireScope("catalogue:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
-    const produits = await catalogueDuPartenaire(req.partner!.partenaireId);
+    const produits = await catalogueDuPartenaire(req.partner!.partenaireId, req.partner!.canal);
     apiOk(res, produits, { total: produits.length });
   })
 );
@@ -179,10 +189,10 @@ partnerApiRouter.get(
   "/v1/produits/:code",
   requireScope("catalogue:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
-    const resol = await resoudreProduitPourPartenaire(req.partner!.partenaireId, req.params.code);
+    const resol = await resoudreProduitPourPartenaire(req.partner!.partenaireId, req.params.code, req.partner!.canal);
     if (!resol.ok) return erreurResolution(res, resol.raison);
 
-    const catalogue = await catalogueDuPartenaire(req.partner!.partenaireId);
+    const catalogue = await catalogueDuPartenaire(req.partner!.partenaireId, req.partner!.canal);
     const fiche = catalogue.find((p) => p.code === req.params.code);
     if (!fiche) return erreurResolution(res, "non_autorise");
     apiOk(res, fiche);
@@ -241,7 +251,7 @@ partnerApiRouter.post(
   asyncHandler(async (req: PartnerRequest, res) => {
     const data = devisSchema.parse(req.body);
 
-    const resol = await resoudreProduitPourPartenaire(req.partner!.partenaireId, data.produit);
+    const resol = await resoudreProduitPourPartenaire(req.partner!.partenaireId, data.produit, req.partner!.canal);
     if (!resol.ok) return erreurResolution(res, resol.raison);
     const { produit } = resol;
 
@@ -340,7 +350,7 @@ partnerApiRouter.post(
       produit: {
         code: produit.code,
         libelle: produit.libelle,
-        kycRequis: produit.sousBranche === "ASSURANCES_ACCIDENTS",
+        kycRequis: produit.sousBranche === "ASSURANCES_ACCIDENTS" || produit.code === PRODUITS_API_ORANGE.ACCIDENTS,
       },
       formule: tarif.libelleVariante,
       cycleFacturation: estCycle ? tarif.libelleVariante : null,
@@ -349,7 +359,10 @@ partnerApiRouter.post(
       primeUnitaire: tarif.prime,
       primeHT,
       capitalGaranti: tarif.capitalGaranti,
-      garanties: tarif.donneesSpecifiques ?? null,
+      garanties:
+        produit.code === PRODUITS_API_ORANGE.VOYAGE
+          ? garantiesVoyageOrangePourPrime(tarif.prime, tarif.donneesSpecifiques)
+          : tarif.donneesSpecifiques ?? null,
       priseEffet: {
         delaiAttente72h: delaiAttente,
         dateEstimee: debut.toISOString(),
@@ -359,7 +372,7 @@ partnerApiRouter.post(
       },
       commissionApi: {
         montant: commissionApi,
-        montantAReverser: prime - commissionApi,
+        montantAReverser: estProduitOrange(produit.code) ? 0 : prime - commissionApi,
       },
     });
   })
@@ -399,12 +412,53 @@ const santeSchema = z.object({
   questionnaireSante: questionnaireSanteSchema,
 });
 
+const formulaireAccidentsOrangeSchema = z.object({
+  profession: z.enum(["livreur", "moto_taxi", "autre"]),
+  ville: z.string().trim().min(1).max(120),
+  commune: z.string().trim().min(1).max(120),
+  adresse: z.string().trim().max(200).optional(),
+  beneficiaire: z.object({
+    nom: z.string().trim().min(2).max(120),
+    telephone: z.string().trim().min(6).max(40),
+  }),
+  signature: dataUrlImage,
+});
+
+const formulaireIncendieOrangeSchema = z.object({
+  typeConstruction: z.enum(["bois", "dur", "toit_paille", "banco"]),
+  numeroPieceIdentite: z.string().trim().min(1).max(60),
+  referenceFactureCie: z.string().trim().max(120).optional(),
+  referenceFactureSodeci: z.string().trim().max(120).optional(),
+  factureCieUrl: dataUrlImage.optional(),
+  factureSodeciUrl: dataUrlImage.optional(),
+  nombrePieces: z.number().int().min(1).max(100),
+  ville: z.string().trim().min(1).max(120),
+  commune: z.string().trim().min(1).max(120),
+  quartier: z.string().trim().min(1).max(120),
+  signature: dataUrlImage,
+}).refine(
+  (d) => (!!d.referenceFactureCie || !!d.factureCieUrl) && (!!d.referenceFactureSodeci || !!d.factureSodeciUrl),
+  { message: "Fournissez une référence ou une photo pour les factures CIE et SODECI.", path: ["factureCieUrl"] }
+);
+
+const formulaireVoyageOrangeSchema = z.object({
+  compagnie: z.string().trim().min(1).max(120),
+  lieuDepart: z.string().trim().min(1).max(120),
+  lieuArrivee: z.string().trim().min(1).max(120),
+  dateDepart: z.coerce.date(),
+  beneficiaire: z.object({
+    nom: z.string().trim().min(2).max(120),
+    telephone: z.string().trim().min(6).max(40),
+  }),
+  signature: dataUrlImage,
+});
+
 const souscriptionSchema = z.object({
   produit: z.string().min(1),
   /**
    * = TarifProduit.libelleVariante : "mensuel"/"annuel" pour RelaxMoto/Auto, formule du barème pour les
    * RelaxAccidents Frais Médicaux, RelaxVoyage et Santé. Inutile pour les autres produits « calculés »
-   * (leurs paramètres vont dans `entrees`). Exigée pour les 4 produits tarifés par formule — vérifié plus bas.
+   * (leurs paramètres vont dans `entrees`). Exigée pour les produits standard tarifés par formule — vérifié plus bas.
    */
   formule: z.string().min(1).optional(),
   /** Périodes payées d'avance — RelaxMoto/RelaxAuto uniquement. */
@@ -430,6 +484,8 @@ const souscriptionSchema = z.object({
   commerce: commerceSchema.optional(),
   /** Assurances Santé uniquement — dossier médical. */
   sante: santeSchema.optional(),
+  /** Données KYC propres aux trois produits disponibles via la clé API Orange Money. */
+  formulaire: z.record(z.string(), z.unknown()).optional(),
   // Pièce d'identité exigée pour les 6 produits Accidents ; selfie exigé pour tous sauf RelaxVoyage ; rien pour
   // les Assurances Dommages et Santé (la pièce est déposée plus tard via le lien SMS de la demande Santé).
   // Vérifié par produit plus bas.
@@ -446,6 +502,193 @@ const souscriptionSchema = z.object({
   beneficiaire: z.object({ nom: z.string().trim().min(2).max(120), telephone: z.string().trim().min(6).max(40) }).optional(),
 });
 
+type DonneesSouscriptionApi = z.infer<typeof souscriptionSchema>;
+
+async function souscrireProduitOrange(
+  req: PartnerRequest,
+  res: Response,
+  data: DonneesSouscriptionApi,
+  produit: Produit
+) {
+  const formulaire = data.formulaire ?? {};
+  let donneesSpecifiques: Record<string, unknown>;
+  let documents: { type: TypeDocument; url: string }[] = [];
+  let pieceIdentiteUrl: string | null = null;
+  let formule: string | null = null;
+
+  if (produit.code === PRODUITS_API_ORANGE.ACCIDENTS) {
+    const parsed = formulaireAccidentsOrangeSchema.safeParse(formulaire);
+    if (!parsed.success) {
+      return apiError(res, 400, "formulaire_invalide", "Formulaire Accidents invalide.", parsed.error.flatten());
+    }
+    if (!data.pieceIdentiteUrl) {
+      return apiError(res, 400, "piece_identite_requise", "La photo de la CNI ou du passeport est obligatoire.");
+    }
+    donneesSpecifiques = {
+      profession: parsed.data.profession,
+      ville: parsed.data.ville,
+      commune: parsed.data.commune,
+      communeQuartier: parsed.data.commune,
+      adresse: parsed.data.adresse ?? null,
+      signature: parsed.data.signature,
+      garantieDeces: { capital: 100_000 },
+      beneficiaire: parsed.data.beneficiaire,
+    };
+    pieceIdentiteUrl = data.pieceIdentiteUrl;
+    documents = [{ type: TypeDocument.CNI, url: data.pieceIdentiteUrl }];
+  } else if (produit.code === PRODUITS_API_ORANGE.INCENDIE) {
+    const parsed = formulaireIncendieOrangeSchema.safeParse(formulaire);
+    if (!parsed.success) {
+      return apiError(res, 400, "formulaire_invalide", "Formulaire Incendie habitation invalide.", parsed.error.flatten());
+    }
+    if (!data.formule) {
+      return apiError(res, 400, "formule_requise", "Choisissez le tarif 500 ou 1000 FCFA.");
+    }
+    formule = data.formule;
+    donneesSpecifiques = {
+      typeConstruction: parsed.data.typeConstruction,
+      nombrePieces: parsed.data.nombrePieces,
+      ville: parsed.data.ville,
+      commune: parsed.data.commune,
+      quartier: parsed.data.quartier,
+      lieuHabitation: `${parsed.data.ville}, ${parsed.data.commune}, ${parsed.data.quartier}`,
+      refFacture: parsed.data.referenceFactureCie ?? null,
+      refSodeci: parsed.data.referenceFactureSodeci ?? null,
+      factureCieUrl: parsed.data.factureCieUrl ?? null,
+      factureSodeciUrl: parsed.data.factureSodeciUrl ?? null,
+      signature: parsed.data.signature,
+    };
+    documents = [
+      ...(parsed.data.factureCieUrl ? [{ type: TypeDocument.Facture, url: parsed.data.factureCieUrl }] : []),
+      ...(parsed.data.factureSodeciUrl ? [{ type: TypeDocument.Facture, url: parsed.data.factureSodeciUrl }] : []),
+    ];
+    data.prospect.numeroPieceIdentite = parsed.data.numeroPieceIdentite;
+  } else if (produit.code === PRODUITS_API_ORANGE.VOYAGE) {
+    const parsed = formulaireVoyageOrangeSchema.safeParse(formulaire);
+    if (!parsed.success) {
+      return apiError(res, 400, "formulaire_invalide", "Formulaire Voyage invalide.", parsed.error.flatten());
+    }
+    const aujourdhui = new Date();
+    aujourdhui.setHours(0, 0, 0, 0);
+    const dateDepart = new Date(parsed.data.dateDepart);
+    dateDepart.setHours(0, 0, 0, 0);
+    if (dateDepart < aujourdhui) {
+      return apiError(res, 400, "date_depart_invalide", "La date de départ ne peut pas être passée.");
+    }
+    if (!data.formule) {
+      return apiError(res, 400, "formule_requise", "Choisissez une formule tarifaire Voyage.");
+    }
+    formule = data.formule;
+    donneesSpecifiques = {
+      compagnie: parsed.data.compagnie,
+      lieuDepart: parsed.data.lieuDepart,
+      lieuArrivee: parsed.data.lieuArrivee,
+      dateDepart: parsed.data.dateDepart.toISOString(),
+      numeroPersonneContact: parsed.data.beneficiaire.telephone,
+      signature: parsed.data.signature,
+      beneficiaire: parsed.data.beneficiaire,
+    };
+  } else {
+    return apiError(res, 403, "produit_non_autorise", "Produit non disponible sur la clé Orange Money.");
+  }
+
+  const tarifs = await prisma.tarifProduit.findMany({
+    where: { produitId: produit.id },
+    orderBy: { prime: "asc" },
+  });
+  const tarif = formule
+    ? tarifs.find((t) => t.libelleVariante === formule)
+    : tarifs.length === 1
+      ? tarifs[0]
+      : undefined;
+  if (!tarif) {
+    return apiError(
+      res,
+      400,
+      formule ? "formule_inconnue" : "formule_requise",
+      formule
+        ? `Formule inconnue. Formules disponibles : ${tarifs.map((t) => t.libelleVariante).join(", ")}.`
+        : "Une formule tarifaire est requise."
+    );
+  }
+  formule = tarif.libelleVariante;
+
+  const commissionApi = await calculerCommissionApi(produit, tarif.primeHT ?? tarif.prime);
+  const client = await resoudreOuCreerClient(data.prospect.telephone, data.prospect.nom, data.prospect.prenom);
+  const s = await prisma.souscription.create({
+    data: {
+      produitId: produit.id,
+      partenaireId: req.partner!.partenaireId,
+      clientId: client.id,
+      nom: data.prospect.nom,
+      prenom: data.prospect.prenom,
+      telephone: data.prospect.telephone,
+      dateNaissance: data.prospect.dateNaissance ?? null,
+      sexe: data.prospect.sexe ?? null,
+      email: data.prospect.email ?? null,
+      ville: typeof donneesSpecifiques.ville === "string" ? donneesSpecifiques.ville : data.prospect.ville ?? null,
+      commune: typeof donneesSpecifiques.commune === "string" ? donneesSpecifiques.commune : data.prospect.commune ?? null,
+      adresse: typeof donneesSpecifiques.adresse === "string" ? donneesSpecifiques.adresse : data.prospect.adresse ?? null,
+      numeroPieceIdentite: data.prospect.numeroPieceIdentite ?? null,
+      pieceIdentiteUrl,
+      montantPrime: tarif.prime,
+      capitalGaranti: tarif.capitalGaranti,
+      waveStatut: "en_attente",
+      nombreEcheances: 1,
+      donneesSpecifiques: donneesSpecifiques as Prisma.InputJsonValue,
+      canalVente: "api",
+      apiKeyId: req.partner!.apiKeyId,
+      montantCommissionApi: commissionApi,
+      // Orange Money encaisse chez SIM : le partenaire n'a rien à reverser (et ne touche pas de commission).
+      montantAReverser: 0,
+      documents: { create: documents },
+      paiements: {
+        create: { numeroEcheance: 1, montant: tarif.prime, dateEcheance: new Date() },
+      },
+    },
+    include: { paiements: true },
+  });
+  res.locals.souscriptionId = s.id;
+
+  const dateDebut = dateDebutPremiereActivation(produit.code, donneesSpecifiques);
+  const dateFinEstimee = new Date(dateDebut);
+  if (produit.code === PRODUITS_API_ORANGE.VOYAGE) {
+    dateFinEstimee.setHours(dateFinEstimee.getHours() + 24);
+  } else if (produit.code === PRODUITS_API_ORANGE.ACCIDENTS) {
+    dateFinEstimee.setMonth(dateFinEstimee.getMonth() + dureeAccidentsOrangeMois(donneesSpecifiques.profession));
+  } else {
+    dateFinEstimee.setMonth(dateFinEstimee.getMonth() + 2);
+  }
+
+  await notifyPartenaire(
+    req.partner!.partenaireId,
+    "souscription",
+    `Souscription API ${produit.libelle}`,
+    `Nouvelle souscription ${produit.libelle} (${tarif.prime} FCFA) en attente du paiement Orange Money.`,
+    "/partenaire/souscriptions"
+  );
+  await emettreWebhook(req.partner!.apiKeyId, "souscription.creee", {
+    souscriptionId: s.id,
+    produit: produit.code,
+    formule,
+    statut: "en_attente_paiement",
+    montantAPercevoir: tarif.prime,
+    moyenPaiement: "orange_money",
+  }).catch((e) => console.error("[partnerWebhook] souscription.creee", e));
+
+  return apiOk(res, {
+    id: s.id,
+    statut: "en_attente_paiement",
+    produit: produit.code,
+    formule,
+    montantAPercevoir: tarif.prime,
+    moyenPaiement: "orange_money",
+    paiementUrlEndpoint: `/api/partner/v1/souscriptions/${s.id}/paiement-orange-money`,
+    priseEffet: { dateEstimee: dateDebut.toISOString(), dateFinEstimee: dateFinEstimee.toISOString() },
+    garanties: tarif.donneesSpecifiques ?? null,
+  }, undefined, 201);
+}
+
 partnerApiRouter.post(
   "/v1/souscriptions",
   requireScope("souscriptions:write"),
@@ -454,7 +697,7 @@ partnerApiRouter.post(
     const data = souscriptionSchema.parse(req.body);
     const partenaireId = req.partner!.partenaireId;
 
-    const resol = await resoudreProduitPourPartenaire(partenaireId, data.produit);
+    const resol = await resoudreProduitPourPartenaire(partenaireId, data.produit, req.partner!.canal);
     if (!resol.ok) return erreurResolution(res, resol.raison);
     const { produit } = resol;
 
@@ -474,6 +717,9 @@ partnerApiRouter.post(
         "souscription_doublon",
         "Une souscription confirmée existe déjà pour ce nom et ce numéro sur ce produit."
       );
+    }
+    if (req.partner!.canal === "orange_money") {
+      return souscrireProduitOrange(req, res, data, produit);
     }
     // Un seul produit RelaxAccidents par client (RelaxVoyage excepté) — services/cumulRelaxAccidents.ts.
     const refusCumul = await refusSiCumulRelaxAccidents(produit.code, data.prospect.telephone);
@@ -631,8 +877,6 @@ partnerApiRouter.post(
     );
   })
 );
-
-type DonneesSouscriptionApi = z.infer<typeof souscriptionSchema>;
 
 /**
  * Souscription d'un des 9 produits « calculés » (RelaxVoyage, RelaxAccidents générale, SecurHome, SecurHome+,
@@ -873,10 +1117,67 @@ const confirmerPaiementSchema = z.object({
 });
 
 partnerApiRouter.post(
+  "/v1/souscriptions/:id/paiement-orange-money",
+  requireScope("souscriptions:write"),
+  withIdempotency(),
+  asyncHandler(async (req: PartnerRequest, res) => {
+    if (req.partner!.canal !== "orange_money") {
+      return apiError(res, 403, "canal_api_invalide", "Cette opération exige une clé API Orange Money dédiée.");
+    }
+    if (req.partner!.env === "test" && !orangeMoneySandboxDisponible()) {
+      return apiError(
+        res,
+        503,
+        "orange_money_sandbox_indisponible",
+        "Une clé API de test exige un bac à sable Orange Money configuré."
+      );
+    }
+    if (!orangeMoneyDisponible()) {
+      return apiError(res, 503, "orange_money_indisponible", "Orange Money n'est pas configuré sur cette application.");
+    }
+    const s = await souscriptionApiDuPartenaire(req);
+    if (!s || !CODES_PRODUITS_API_ORANGE.includes(s.produit.code as (typeof CODES_PRODUITS_API_ORANGE)[number])) {
+      return apiError(res, 404, "souscription_inconnue", "Souscription Orange Money introuvable pour ce partenaire.");
+    }
+    if (s.waveStatut === "confirme") {
+      return apiError(res, 409, "deja_confirmee", "Cette souscription est déjà payée.");
+    }
+    const echeance = await prisma.paiement.findFirst({
+      where: { souscriptionId: s.id, numeroEcheance: 1, estRenouvellement: false },
+    });
+    if (!echeance) return apiError(res, 500, "echeance_absente", "Aucune échéance à payer pour cette souscription.");
+    if (echeance.statut === "paye") return apiError(res, 409, "deja_payee", "Cette échéance est déjà payée.");
+
+    res.locals.souscriptionId = s.id;
+    const base = (process.env.APP_PUBLIC_URL || "http://localhost:5173").replace(/\/+$/, "");
+    try {
+      const paymentUrl = await ouvrirPaiementOrangeMoney({
+        cible: "echeance",
+        cibleId: echeance.id,
+        montant: echeance.montant,
+        retourUrl: `${base}/?paiement=orange_money`,
+      });
+      return apiOk(res, { souscriptionId: s.id, paymentUrl, montant: echeance.montant });
+    } catch (error) {
+      if (!(error instanceof ErreurOrangeMoney)) throw error;
+      return apiError(res, 502, "orange_money_erreur", error.message);
+    }
+  })
+);
+
+partnerApiRouter.post(
   "/v1/souscriptions/:id/confirmer-paiement",
   requireScope("souscriptions:write"),
   withIdempotency(),
   asyncHandler(async (req: PartnerRequest, res) => {
+    if (req.partner!.canal === "orange_money") {
+      return apiError(
+        res,
+        403,
+        "paiement_orange_requis",
+        "Cette clé est limitée au paiement Orange Money. Utilisez /paiement-orange-money."
+      );
+    }
     const data = confirmerPaiementSchema.parse(req.body);
 
     const s = await prisma.souscription.findFirst({
@@ -1004,7 +1305,12 @@ type SouscriptionRenouvelable = Parameters<typeof optionsRenouvellement>[0] & {
 
 async function souscriptionApiDuPartenaire(req: PartnerRequest) {
   return prisma.souscription.findFirst({
-    where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+    where: {
+      id: req.params.id,
+      partenaireId: req.partner!.partenaireId,
+      canalVente: "api",
+      produit: filtreProduitsDuCanal(req.partner!.canal),
+    },
     include: { produit: { select: { code: true } } },
   });
 }
@@ -1390,7 +1696,7 @@ partnerApiRouter.get(
 
     let produitId: string | undefined;
     if (q.produit) {
-      const resol = await resoudreProduitPourPartenaire(req.partner!.partenaireId, q.produit);
+      const resol = await resoudreProduitPourPartenaire(req.partner!.partenaireId, q.produit, req.partner!.canal);
       if (!resol.ok) return erreurResolution(res, resol.raison);
       produitId = resol.produit.id;
     }
@@ -1398,6 +1704,7 @@ partnerApiRouter.get(
     const where: Prisma.SouscriptionWhereInput = {
       partenaireId: req.partner!.partenaireId,
       canalVente: "api",
+      produit: filtreProduitsDuCanal(req.partner!.canal),
     };
     if (produitId) where.produitId = produitId;
     if (q.statut) Object.assign(where, filtreStatutPublic(q.statut));
@@ -1423,7 +1730,12 @@ partnerApiRouter.get(
   requireScope("souscriptions:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
     const s = await prisma.souscription.findFirst({
-      where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+      where: {
+        id: req.params.id,
+        partenaireId: req.partner!.partenaireId,
+        canalVente: "api",
+        produit: filtreProduitsDuCanal(req.partner!.canal),
+      },
       include: {
         produit: { select: { code: true, libelle: true } },
         documents: { select: { type: true, createdAt: true } },
@@ -1452,7 +1764,12 @@ partnerApiRouter.get(
   requireScope("souscriptions:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
     const s = await prisma.souscription.findFirst({
-      where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+      where: {
+        id: req.params.id,
+        partenaireId: req.partner!.partenaireId,
+        canalVente: "api",
+        produit: filtreProduitsDuCanal(req.partner!.canal),
+      },
       include: { paiements: { orderBy: { numeroEcheance: "asc" } } },
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
@@ -1486,7 +1803,12 @@ partnerApiRouter.get(
   requireScope("documents:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
     const s = await prisma.souscription.findFirst({
-      where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+      where: {
+        id: req.params.id,
+        partenaireId: req.partner!.partenaireId,
+        canalVente: "api",
+        produit: filtreProduitsDuCanal(req.partner!.canal),
+      },
       select: { id: true },
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
@@ -1515,7 +1837,12 @@ partnerApiRouter.get(
   requireScope("documents:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
     const s = await prisma.souscription.findFirst({
-      where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+      where: {
+        id: req.params.id,
+        partenaireId: req.partner!.partenaireId,
+        canalVente: "api",
+        produit: filtreProduitsDuCanal(req.partner!.canal),
+      },
       select: { id: true, waveStatut: true, produit: { select: { code: true } } },
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
@@ -1554,7 +1881,12 @@ partnerApiRouter.get(
   requireScope("documents:read"),
   asyncHandler(async (req: PartnerRequest, res) => {
     const s = await prisma.souscription.findFirst({
-      where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+      where: {
+        id: req.params.id,
+        partenaireId: req.partner!.partenaireId,
+        canalVente: "api",
+        produit: filtreProduitsDuCanal(req.partner!.canal),
+      },
       select: { id: true },
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
@@ -1586,7 +1918,12 @@ partnerApiRouter.get(
   asyncHandler(async (req: PartnerRequest, res) => {
     const paiementId = typeof req.query.paiementId === "string" ? req.query.paiementId : undefined;
     const s = await prisma.souscription.findFirst({
-      where: { id: req.params.id, partenaireId: req.partner!.partenaireId, canalVente: "api" },
+      where: {
+        id: req.params.id,
+        partenaireId: req.partner!.partenaireId,
+        canalVente: "api",
+        produit: filtreProduitsDuCanal(req.partner!.canal),
+      },
       select: { id: true },
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");

@@ -1,3 +1,4 @@
+import { estProduitOrange } from "../../../produitsOrange";
 import { useMemo, useState } from "react";
 import { Download, FileSpreadsheet, Trash2, Send, Camera, Eye, X, Search, RefreshCcw } from "lucide-react";
 import { PageHeader, Card, Loader, ErrorBox, Badge, fcfa, fmtDate, fmtDateHeure, waveBadge, EcheanceDate } from "../../../components/ui";
@@ -43,7 +44,8 @@ interface SouscriptionAssurancesAccidents {
  * alors le montant au tarif courant du cycle) et y compris bien avant
  * l'échéance (pas seulement dans la liste "à venir"). */
 function renouvelable(c: SouscriptionAssurancesAccidents) {
-  return c.produit.code !== "relaxvoyage";
+  // Produits Orange Money : jamais de lien Wave (refusé aussi par le serveur).
+  return c.produit.code !== "relaxvoyage" && !estProduitOrange(c.produit.code);
 }
 
 function statutRenouvellement(c: SouscriptionAssurancesAccidents) {

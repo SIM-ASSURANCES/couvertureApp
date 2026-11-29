@@ -55,6 +55,10 @@ export function orangeMoneyDisponible(): boolean {
   return !!process.env.ORANGE_MONEY_API_URL && !estUrlBacASable(OM_BASE_URL);
 }
 
+export function orangeMoneySandboxDisponible(): boolean {
+  return process.env.NODE_ENV !== "production" && orangeMoneyConfigure() && estUrlBacASable(OM_BASE_URL);
+}
+
 // Signalé une fois au démarrage : Orange Money va disparaître du choix de paiement.
 if (process.env.NODE_ENV === "production" && orangeMoneyConfigure() && !orangeMoneyDisponible()) {
   console.error(

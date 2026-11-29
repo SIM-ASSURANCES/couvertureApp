@@ -1,14 +1,17 @@
 import { randomUUID, randomBytes } from "crypto";
 import { logAction } from "../journal.js";
+import { PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 
 const BASE = process.env.APP_PUBLIC_URL || "http://localhost:5173";
 
-export function newNumeroPolice() {
+export function newNumeroPolice(codeProduit?: string) {
+  // L'incendie Orange porte un préfixe « INC » ; les autres gardent le préfixe historique « ACC ».
+  const prefixe = codeProduit === PRODUITS_API_ORANGE.INCENDIE ? "INC" : "ACC";
   const year = new Date().getFullYear();
   // Suffixe aléatoire cryptographique (10 caractères hex) : ~1 000 milliards de
   // valeurs possibles → collisions improbables et numéro non prédictible.
   const suffix = randomBytes(5).toString("hex").toUpperCase();
-  return `POL-ACC-${year}-${suffix}`;
+  return `POL-${prefixe}-${year}-${suffix}`;
 }
 
 export function newFormulaireToken() {
@@ -49,7 +52,7 @@ const PRODUITS_ACCIDENTS_AVEC_DELAI_ATTENTE = new Set([
  * couverture de 24h épuisée avant même de partir.
  */
 export function dateDebutPremiereActivation(produitCode: string, donneesSpecifiques?: unknown): Date {
-  if (produitCode === "relaxvoyage") {
+  if (produitCode === "relaxvoyage" || produitCode === PRODUITS_API_ORANGE.VOYAGE) {
     const depart = (donneesSpecifiques as { dateDepart?: unknown } | null)?.dateDepart;
     const dateDepart = typeof depart === "string" ? new Date(depart) : null;
     if (dateDepart && !Number.isNaN(dateDepart.getTime()) && dateDepart.getTime() > Date.now()) return dateDepart;
@@ -85,7 +88,7 @@ export function numeroPoliceRenouvellement(
   ancienneDateFin: Date | null
 ): string {
   if (dansDelaiGraceRenouvellement(ancienneDateFin) && ancienNumeroPolice) return ancienNumeroPolice;
-  return newNumeroPolice();
+  return newNumeroPolice(ancienNumeroPolice?.startsWith("POL-INC-") ? PRODUITS_API_ORANGE.INCENDIE : undefined);
 }
 
 /**
@@ -300,8 +303,8 @@ export function messageClientSante(numeroPolice: string, motDePasse: string, lie
  * Activation RelaxVoyage : contrat confirmé, sans accès espace client
  * (couverture 24h non renouvelable — un compte n'aurait aucune utilité).
  */
-export function messageRelaxVoyageActive(prenom: string, numeroPolice: string) {
-  return `SIM Assurances : ${prenom}, votre RelaxVoyage est activé. N° police : ${numeroPolice}. Bon voyage !`;
+export function messageRelaxVoyageActive(prenom: string, numeroPolice: string, produit = "RelaxVoyage") {
+  return `SIM Assurances : ${prenom}, votre ${produit} est activé. N° police : ${numeroPolice}. Bon voyage !`;
 }
 
 /**

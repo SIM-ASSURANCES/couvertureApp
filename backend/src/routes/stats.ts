@@ -1,3 +1,4 @@
+import { estProduitOrange } from "../services/partnerOrangeProducts.js";
 import { Router } from "express";
 import { prisma } from "../db.js";
 import { requireAuth, type AuthedRequest } from "../auth.js";
@@ -9,7 +10,7 @@ import {
   TAUX_COMMISSION_AGENT,
   PRODUITS_COMMISSION_DYNAMIQUE,
 } from "../services/commission.js";
-import { SOUS_BRANCHES_ASSURANCES } from "../services/sousBranches.js";
+import { produitsDeGestion, sousBrancheDeGestion } from "../services/sousBranches.js";
 import { SANS_IMAGES_HISTORIQUE } from "../services/allegement.js";
 
 export const statsRouter = Router();
@@ -55,7 +56,7 @@ export async function statsGeneriques(dateWhere: DateWhereStats & { partenaireId
   };
 
   const produits = await prisma.produit.findMany({
-    where: { sousBranche: { in: [...SOUS_BRANCHES_ASSURANCES] } },
+    where: produitsDeGestion(),
   });
   if (produits.length === 0) return totals;
   const produitParId = new Map(produits.map((p) => [p.id, p]));
@@ -89,8 +90,9 @@ export async function statsGeneriques(dateWhere: DateWhereStats & { partenaireId
 
   for (const g of groups) {
     const produit = produitParId.get(g.produitId);
-    if (!produit?.sousBranche) continue;
-    const bucket = totals[produit.sousBranche as keyof typeof totals];
+    const assurance = produit ? sousBrancheDeGestion(produit) : null;
+    if (!assurance) continue;
+    const bucket = totals[assurance as keyof typeof totals];
     const t = tarifMap.get(`${g.produitId}:${g.montantPrime}`);
     const tx = t?.taxes ?? 0;
     const f = t?.fg ?? 0;
@@ -103,8 +105,9 @@ export async function statsGeneriques(dateWhere: DateWhereStats & { partenaireId
 
   for (const s of dynRows) {
     const produit = produitParId.get(s.produitId);
-    if (!produit?.sousBranche) continue;
-    const bucket = totals[produit.sousBranche as keyof typeof totals];
+    const assurance = produit ? sousBrancheDeGestion(produit) : null;
+    if (!assurance) continue;
+    const bucket = totals[assurance as keyof typeof totals];
     const resultat = s.resultat as { taxes?: number } | null;
     const tx = resultat?.taxes ?? 0;
     const n = s.nombrePaiements ?? 1;
@@ -315,7 +318,7 @@ async function buildPerformance(opts: PerfOpts = {}) {
     // déjà corrigé). Repartis dans les buckets "Incendie"/"Dommages" et
     // "Accident"/"Accidents" existants selon `Produit.sousBranche`.
     prisma.produit.findMany({
-      where: { sousBranche: { in: ["ASSURANCES_ACCIDENTS", "ASSURANCES_DOMMAGES"] } },
+      where: { OR: [produitsDeGestion("ASSURANCES_ACCIDENTS"), produitsDeGestion("ASSURANCES_DOMMAGES")] },
     }),
   ]);
 
@@ -491,15 +494,16 @@ async function buildPerformance(opts: PerfOpts = {}) {
     let genIncendieCount = 0, genAccidentCount = 0;
     for (const g of genCatalogueGroups) {
       const prod = produitGenParId.get(g.produitId);
-      if (!prod?.sousBranche) continue;
+      if (!prod || !sousBrancheDeGestion(prod)) continue;
       const t = tarifGenMap.get(`${g.produitId}:${g.montantPrime}`);
       const nPaiements = g._sum.nombrePaiements ?? g._count._all;
       const primeHT = t?.primeHT ?? g.montantPrime;
       const taxes = t?.taxes ?? 0;
       // Taux du produit (Produit.tauxCommission, 20 % par défaut) × prime nette.
-      const commissionBrute = primeHT * (p.tauxCommission ?? prod.tauxCommission ?? 0.2) * nPaiements;
+      // Produits Orange : aucune commission.
+      const commissionBrute = estProduitOrange(prod.code) ? 0 : primeHT * (p.tauxCommission ?? prod.tauxCommission ?? 0.2) * nPaiements;
       const commissionPart = g.agentDistributionId ? commissionBrute * (1 - TAUX_COMMISSION_AGENT) : commissionBrute;
-      if (prod.sousBranche === "ASSURANCES_DOMMAGES") {
+      if (sousBrancheDeGestion(prod) === "ASSURANCES_DOMMAGES") {
         primesIncendie += g.montantPrime * nPaiements;
         primesIncendieHT += primeHT * nPaiements;
         caIncendie += (g.montantPrime - taxes) * nPaiements;
@@ -516,7 +520,7 @@ async function buildPerformance(opts: PerfOpts = {}) {
     for (const s of genDynRows) {
       const prod = produitGenParId.get(s.produitId);
       const resultat = s.resultat as { primeNetteHT?: number; primeNetteHT2?: number; taxes?: number } | null;
-      if (!prod?.sousBranche || !resultat) continue;
+      if (!prod || !sousBrancheDeGestion(prod) || !resultat) continue;
       const nPaiements = s.nombrePaiements ?? 1;
       const primeHT = resultat.primeNetteHT2 ?? resultat.primeNetteHT ?? 0;
       const taxes = resultat.taxes ?? 0;
@@ -530,7 +534,7 @@ async function buildPerformance(opts: PerfOpts = {}) {
       }
       const commissionBrute = commissionUnitaire * nPaiements;
       const commissionPart = s.agentDistributionId ? commissionBrute * (1 - TAUX_COMMISSION_AGENT) : commissionBrute;
-      if (prod.sousBranche === "ASSURANCES_DOMMAGES") {
+      if (sousBrancheDeGestion(prod) === "ASSURANCES_DOMMAGES") {
         primesIncendie += s.montantPrime * nPaiements;
         primesIncendieHT += primeHT * nPaiements;
         caIncendie += (s.montantPrime - taxes) * nPaiements;

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Plus, Search, QrCode, Power, Trash2, Download, X, Copy, Check, Eye, Pencil, FileSpreadsheet, SlidersHorizontal, KeyRound, RefreshCw, Send, LockKeyhole, CreditCard } from "lucide-react";
+import { Link } from "react-router-dom";
 import { PageHeader, Card, Badge, Loader, ErrorBox, fcfa, fmtDate, nb, waveBadge, statutIncendieBadge, PhoneInput } from "../../components/ui";
 import { BadgeAssurance, OptionsAssurances, type SousBrancheAssurance } from "../../components/BadgeAssurance";
 import { useFetch } from "../../useFetch";
@@ -139,7 +140,6 @@ function DetailsModal({ partenaireId, onClose }: { partenaireId: string; onClose
             <button className="btn btn-ghost" style={{ padding: 6 }} onClick={onClose}><X size={18} /></button>
           </div>
         </div>
-
         {data && (
           <div className="muted" style={{ fontSize: 13, marginBottom: 16 }}>
             {data.partenaire.nomResponsable} · {data.partenaire.telephone} · {data.partenaire.localisation}
@@ -538,6 +538,7 @@ function EditModal({
 
 interface CleApi {
   id: string;
+  canal?: "standard" | "orange_money";
   label: string;
   prefix: string;
   environnement: "live" | "test";
@@ -552,7 +553,7 @@ interface CleApi {
   createdAt: string;
   revokedAt: string | null;
 }
-type CleApiAvecSecret = CleApi & { secret: string; webhookSecret: string | null };
+type CleApiAvecSecret = CleApi & { secret: string; webhookSecret?: string | null };
 
 const SCOPES_API: { v: string; l: string }[] = [
   { v: "catalogue:read", l: "Catalogue & devis" },
@@ -585,7 +586,13 @@ function ChampSecret({ label, valeur, k, copied, onCopy }: {
 }
 
 function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClose: () => void }) {
-  const { data, loading, error, reload } = useFetch<CleApi | null>(`/partenaires/${partenaire.id}/api-key`);
+  const { user } = useAuth();
+  const isGlobalSuper = user?.role === "SUPER_ADMIN";
+  const [canal, setCanal] = useState<"standard" | "orange_money">("standard");
+  const apiKeyPath = canal === "orange_money"
+    ? `/partenaires/${partenaire.id}/api-key-orange-money`
+    : `/partenaires/${partenaire.id}/api-key`;
+  const { data, loading, error, reload } = useFetch<CleApi | null>(apiKeyPath);
   const [reveal, setReveal] = useState<{ secret?: string; webhookSecret?: string | null } | null>(null);
   const [mode, setMode] = useState<"view" | "form">("view");
   const [busy, setBusy] = useState<string | null>(null);
@@ -632,6 +639,13 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
   async function creer() {
     setBusy("creer"); setErr(""); setOk("");
     try {
+      if (canal === "orange_money") {
+        const cle = await api.post<CleApiAvecSecret>(apiKeyPath, { label, environnement });
+        setReveal({ secret: cle.secret });
+        setMode("view");
+        reload();
+        return;
+      }
       const body: Record<string, unknown> = { label, environnement, scopes, ipAllowlist: ipsDuFormulaire() };
       if (webhookUrl.trim()) { body.webhookUrl = webhookUrl.trim(); body.webhookEvents = webhookEvents; }
       if (expireAt) body.expireAt = new Date(expireAt + "T00:00:00.000Z").toISOString();
@@ -668,6 +682,15 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
     if (!window.confirm("Régénérer la clé ? L'ancienne est révoquée immédiatement — le partenaire devra remplacer sa clé.")) return;
     setBusy("regen"); setErr(""); setOk("");
     try {
+      if (canal === "orange_money") {
+        const cle = await api.post<CleApiAvecSecret>(apiKeyPath, {
+          label: data.label,
+          environnement: data.environnement,
+        });
+        setReveal({ secret: cle.secret });
+        reload();
+        return;
+      }
       const body: Record<string, unknown> = {
         label: data.label,
         environnement: data.environnement,
@@ -687,7 +710,7 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
     if (!window.confirm("Révoquer la clé API de ce partenaire ? Ses appels seront immédiatement refusés.")) return;
     setBusy("revoke"); setErr(""); setOk("");
     try {
-      await api.post(`/partenaires/${partenaire.id}/api-key/revoke`);
+      await api.post(canal === "orange_money" ? `${apiKeyPath}/revoke` : `${apiKeyPath}/revoke`);
       setOk("Clé révoquée.");
       reload();
     } catch (e) { setErr((e as Error).message); }
@@ -714,8 +737,17 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
           <button className="btn btn-ghost" style={{ padding: 6 }} onClick={onClose}><X size={18} /></button>
         </div>
         <p style={{ fontSize: 12.5, color: "var(--text-2)", marginBottom: 16 }}>
-          Clé d'accès serveur&#8209;à&#8209;serveur à l'API partenaire (<code>/api/partner/v1</code>). Une seule clé active à la fois — la régénérer révoque l'ancienne.
+          {canal === "orange_money"
+            ? <>Clé distincte réservée aux trois produits Orange Money. Sa rotation ne révoque pas la clé standard.</>
+            : <>Clé standard d'accès serveur&#8209;à&#8209;serveur (<code>/api/partner/v1</code>). Sa rotation ne révoque pas la clé Orange Money.</>}
         </p>
+
+        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+          <button className={`btn ${canal === "standard" ? "btn-primary" : "btn-ghost"}`} onClick={() => { setCanal("standard"); setMode("view"); setReveal(null); setErr(""); setOk(""); }} disabled={!!reveal}>API standard</button>
+          {isGlobalSuper && (
+            <button className={`btn ${canal === "orange_money" ? "btn-primary" : "btn-ghost"}`} onClick={() => { setCanal("orange_money"); setEnvironnement("test"); setMode("view"); setReveal(null); setErr(""); setOk(""); }} disabled={!!reveal}>API Orange Money</button>
+          )}
+        </div>
 
         {err && <div style={{ color: "var(--danger)", fontSize: 13, marginBottom: 12 }}>{err}</div>}
         {ok && <div style={{ color: "var(--success)", fontSize: 13, marginBottom: 12 }}>{ok}</div>}
@@ -771,8 +803,8 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
               Le secret n'est pas récupérable. En cas de perte, régénérez la clé.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button className="btn btn-ghost" onClick={ouvrirEdition} disabled={!!busy}><Pencil size={14} style={{ marginRight: 6 }} />Modifier</button>
-              {data.webhookUrl && (
+              {canal === "standard" && <button className="btn btn-ghost" onClick={ouvrirEdition} disabled={!!busy}><Pencil size={14} style={{ marginRight: 6 }} />Modifier</button>}
+              {canal === "standard" && data.webhookUrl && (
                 <button className="btn btn-ghost" onClick={testerWebhook} disabled={!!busy}><Send size={14} style={{ marginRight: 6 }} />{busy === "webhook" ? "Envoi…" : "Tester le webhook"}</button>
               )}
               <button className="btn btn-ghost" onClick={regenerer} disabled={!!busy}><RefreshCw size={14} style={{ marginRight: 6 }} />{busy === "regen" ? "…" : "Régénérer"}</button>
@@ -806,6 +838,11 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
                     <option value="live">live (production)</option>
                     <option value="test">test (bac à sable)</option>
                   </select>
+                  {canal === "orange_money" && environnement === "test" && (
+                    <div style={{ fontSize: 12, marginTop: 6, color: "var(--danger, #dc2626)" }}>
+                      Une clé de test ne peut pas encaisser en production : pour de vraies ventes, choisissez la production.
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -816,6 +853,11 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
               </div>
             )}
 
+            {canal === "orange_money" ? (
+              <p className="muted" style={{ fontSize: 13 }}>
+                Cette clé accède uniquement à Accidents Frais Médicaux, Incendie Habitation et Voyage. Le paiement des souscriptions se fait exclusivement par Orange Money.
+              </p>
+            ) : <>
             <div className="field">
               <label className="label">Portées <span className="req">*</span></label>
               <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
@@ -857,6 +899,7 @@ function AccesApiModal({ partenaire, onClose }: { partenaire: Partenaire; onClos
               <label className="label">Expiration (optionnel)</label>
               <input className="input" type="date" value={expireAt} onChange={(e) => setExpireAt(e.target.value)} />
             </div>
+            </>}
 
             <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
               <button
@@ -900,6 +943,8 @@ export default function Partenaires() {
   );
 
   const [form, setForm] = useState(empty);
+  const [apiOrangeMoney, setApiOrangeMoney] = useState(false);
+  const [environnementApiOrangeMoney, setEnvironnementApiOrangeMoney] = useState<"test" | "live">("test");
   // Formulaire de création ouvert par le bouton « Nouveau partenaire » (2026-11-26) : la liste prend
   // toute la largeur. La saisie en cours est gardée si l'on ferme la fenêtre sans créer.
   const [creation, setCreation] = useState(false);
@@ -908,8 +953,9 @@ export default function Partenaires() {
   const [qr, setQr] = useState<{ url: string; label: string } | null>(null);
   const [credentials, setCredentials] = useState<{
     nomCommerce: string;
-    email: string;
-    motDePasse: string;
+    email?: string;
+    motDePasse?: string;
+    cleApiOrangeMoney?: string;
     // Vrai quand la fenêtre suit une réinitialisation (et non la création du partenaire).
     reinitialise?: boolean;
   } | null>(null);
@@ -970,6 +1016,7 @@ export default function Partenaires() {
         nomCommerce: string;
         email?: string | null;
         motDePasseProvisoire?: string | null;
+        cleApiOrangeMoney?: { secret: string; environnement: "test" | "live" };
       }>("/partenaires", {
         nomCommerce: form.nomCommerce,
         nomResponsable: form.nomResponsable,
@@ -981,15 +1028,20 @@ export default function Partenaires() {
         // client choisit son Assurance (Accidents/Dommages) puis son produit
         // après le scan (refonte 2026-08-07).
         email: form.email || undefined,
+        apiOrangeMoney,
+        environnementApiOrangeMoney,
       });
       setForm(empty);
+      setApiOrangeMoney(false);
+      setEnvironnementApiOrangeMoney("test");
       setCreation(false);
       reload();
-      if (result.motDePasseProvisoire && result.email) {
+      if ((result.motDePasseProvisoire && result.email) || result.cleApiOrangeMoney?.secret) {
         setCredentials({
           nomCommerce: result.nomCommerce,
-          email: result.email,
-          motDePasse: result.motDePasseProvisoire,
+          email: result.email ?? undefined,
+          motDePasse: result.motDePasseProvisoire ?? undefined,
+          cleApiOrangeMoney: result.cleApiOrangeMoney?.secret,
         });
       } else {
         notify("Partenaire créé ✓");
@@ -1040,7 +1092,12 @@ export default function Partenaires() {
   function copyCredentials() {
     if (!credentials) return;
     navigator.clipboard.writeText(
-      `Lien de connexion : ${lienConnexionPartenaire}\nEmail : ${credentials.email}\nMot de passe : ${credentials.motDePasse}`
+      [
+        credentials.email ? `Lien de connexion : ${lienConnexionPartenaire}` : "",
+        credentials.email ? `Email : ${credentials.email}` : "",
+        credentials.motDePasse ? `Mot de passe : ${credentials.motDePasse}` : "",
+        credentials.cleApiOrangeMoney ? `Clé API Orange Money : ${credentials.cleApiOrangeMoney}` : "",
+      ].filter(Boolean).join("\n")
     );
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -1115,9 +1172,16 @@ export default function Partenaires() {
         title="Partenaires"
         subtitle="Gérez le réseau de commerçants distributeurs et leurs QR codes."
         actions={
-          <button className="btn btn-ghost" onClick={exportXlsx}>
-            <FileSpreadsheet size={16} /> Export Excel
-          </button>
+          <>
+            {user?.role === "SUPER_ADMIN" && (
+              <Link className="btn btn-primary" to="/admin/orange-preview">
+                <QrCode size={16} /> Aperçu des produits Orange
+              </Link>
+            )}
+            <button className="btn btn-ghost" onClick={exportXlsx}>
+              <FileSpreadsheet size={16} /> Export Excel
+            </button>
+          </>
         }
       />
 
@@ -1279,6 +1343,14 @@ export default function Partenaires() {
                             style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: "#b91c1c", background: "#fee2e2", borderRadius: 999, padding: "2px 8px" }}
                           >
                             Paiement désactivé
+                          </span>
+                        )}
+                        {p.orangeMoneyOnly && (
+                          <span
+                            title="Accès limité aux trois produits Orange Money via API"
+                            style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: "var(--sim-primary)", background: "var(--sim-primary-50, #e6f1fb)", borderRadius: 999, padding: "2px 8px" }}
+                          >
+                            API Orange Money uniquement
                           </span>
                         )}
                         <div className="muted" style={{ fontSize: 12 }}>
@@ -1525,10 +1597,42 @@ export default function Partenaires() {
                     className="muted"
                     style={{ fontSize: 13, marginTop: 2, background: "var(--sim-primary-50, #e6f1fb)", borderRadius: 8, padding: "10px 12px" }}
                   >
-                    Un seul QR code unique sera généré : le client choisira d'abord son Assurance
-                    (Accidents, Dommages ou Santé), puis son produit, après l'avoir scanné.
+                    {apiOrangeMoney
+                      ? "Aucun QR standard ne sera créé. Le partenaire n'aura accès qu'aux trois produits Orange Money via sa clé API dédiée."
+                      : "Un seul QR code unique sera généré : le client choisira d'abord son Assurance (Accidents, Dommages ou Santé), puis son produit, après l'avoir scanné."}
                   </div>
                 </div>
+                {user?.role === "SUPER_ADMIN" && (
+                  <div className="field">
+                    <label className="label" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={apiOrangeMoney}
+                        onChange={(e) => setApiOrangeMoney(e.target.checked)}
+                      />
+                      Attribuer une clé API dédiée Orange Money
+                    </label>
+                    <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+                      Le partenaire sera limité à ces trois produits : aucun QR standard, accès API classique, devis ou ventes par agents ne sera disponible.
+                    </div>
+                    {apiOrangeMoney && (
+                      <select
+                        className="input"
+                        style={{ marginTop: 8 }}
+                        value={environnementApiOrangeMoney}
+                        onChange={(e) => setEnvironnementApiOrangeMoney(e.target.value as "test" | "live")}
+                      >
+                        <option value="test">Clé test</option>
+                        <option value="live">Clé production</option>
+                      </select>
+                    )}
+                    {apiOrangeMoney && environnementApiOrangeMoney === "test" && (
+                      <div style={{ fontSize: 12, marginTop: 6, color: "var(--danger, #dc2626)" }}>
+                        Une clé de test ne peut pas encaisser en production : pour de vraies ventes, choisissez la production.
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="field">
                   <label className="label">Gmail (accès partenaire) <span className="req">*</span></label>
                   <input
@@ -1611,29 +1715,39 @@ export default function Partenaires() {
               </button>
             </div>
             <p className="muted" style={{ fontSize: 13, marginBottom: 18 }}>
-              {credentials.reinitialise
-                ? "L'ancien mot de passe ne fonctionne plus. Transmettez ce nouveau mot de passe au partenaire : il ne sera plus affiché après fermeture."
-                : "Transmettez ce lien et ces identifiants au partenaire. Le mot de passe ne sera plus affiché après fermeture."}
+              {credentials.cleApiOrangeMoney && !credentials.motDePasse
+                ? "La clé API est affichée une seule fois. Copiez-la et transmettez-la au partenaire avant de fermer cette fenêtre."
+                : credentials.reinitialise
+                  ? "L'ancien mot de passe ne fonctionne plus. Transmettez ce nouveau mot de passe au partenaire : il ne sera plus affiché après fermeture."
+                  : "Transmettez ce lien et ces identifiants au partenaire. Le mot de passe ne sera plus affiché après fermeture."}
             </p>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div>
+              {credentials.email && <div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-3)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" }}>Lien de connexion</div>
                 <div style={{ background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 14px", fontFamily: "monospace", fontSize: 13, wordBreak: "break-all" }}>
                   {lienConnexionPartenaire}
                 </div>
-              </div>
-              <div>
+              </div>}
+              {credentials.email && <div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-3)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" }}>Email</div>
                 <div style={{ background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 14px", fontFamily: "monospace", fontSize: 14 }}>
                   {credentials.email}
                 </div>
-              </div>
-              <div>
+              </div>}
+              {credentials.motDePasse && <div>
                 <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-3)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" }}>Mot de passe provisoire</div>
                 <div style={{ background: "var(--sim-primary-50, #e6f1fb)", border: "1px solid var(--sim-primary)", borderRadius: 8, padding: "10px 14px", fontFamily: "monospace", fontSize: 22, fontWeight: 800, letterSpacing: "0.12em", color: "var(--sim-primary)", textAlign: "center" }}>
                   {credentials.motDePasse}
                 </div>
-              </div>
+              </div>}
+              {credentials.cleApiOrangeMoney && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-3)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.05em" }}>Clé API Orange Money — affichée une seule fois</div>
+                  <div style={{ background: "var(--warning-50)", border: "1px solid var(--warning)", borderRadius: 8, padding: "10px 14px", fontFamily: "monospace", fontSize: 13, wordBreak: "break-all" }}>
+                    {credentials.cleApiOrangeMoney}
+                  </div>
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
               <button className="btn btn-primary" style={{ flex: 1 }} onClick={copyCredentials}>

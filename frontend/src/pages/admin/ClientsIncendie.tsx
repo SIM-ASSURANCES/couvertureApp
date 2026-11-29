@@ -1,3 +1,4 @@
+import { estProduitOrange } from "../../produitsOrange";
 import { useMemo, useState } from "react";
 import { Download, MessageCircle, Trash2, FileText, X, Eye, FileSpreadsheet, Flame, ShieldCheck, Send, Camera, Search } from "lucide-react";
 import {
@@ -410,7 +411,7 @@ export default function ClientsIncendie() {
                         >
                           <Eye size={15} />
                         </button>
-                        {r.statut === "confirme" && (
+                        {r.statut === "confirme" && !estProduitOrange(r.produit) && (
                           <button
                             className="btn btn-ghost"
                             style={{ padding: "7px 10px" }}

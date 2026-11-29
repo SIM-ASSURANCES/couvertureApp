@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import type { Request, Response, NextFunction, RequestHandler } from "express";
-import type { EnvApiKey } from "@prisma/client";
+import type { CanalApiPartenaire, EnvApiKey } from "@prisma/client";
 import { prisma } from "./db.js";
 
 // =====================================================================
@@ -45,6 +45,7 @@ export interface PartnerContext {
   partenaireId: string;
   apiKeyId: string;
   env: EnvApiKey;
+  canal: CanalApiPartenaire;
   scopes: string[];
 }
 
@@ -174,7 +175,7 @@ export function requireApiKey(...scopesRequis: ScopeApi[]): RequestHandler {
 
       const cle = await prisma.partnerApiKey.findUnique({
         where: { prefix: secret.slice(0, 16) },
-        include: { partenaire: { select: { statut: true } } },
+        include: { partenaire: { select: { statut: true, orangeMoneyOnly: true } } },
       });
       if (!cle || !hashEgal(hashCle(secret), cle.hash)) {
         return apiError(res, 401, "cle_invalide", "Clé API inconnue.");
@@ -188,6 +189,9 @@ export function requireApiKey(...scopesRequis: ScopeApi[]): RequestHandler {
       if (cle.partenaire.statut !== "actif") {
         return apiError(res, 403, "partenaire_inactif", "Le compte partenaire associé est inactif.");
       }
+      if (cle.partenaire.orangeMoneyOnly && cle.canal !== "orange_money") {
+        return apiError(res, 403, "canal_api_invalide", "Ce partenaire est limité à sa clé API Orange Money.");
+      }
       if (!ipDansAllowlist(req.ip, cle.ipAllowlist)) {
         return apiError(res, 403, "ip_refusee", "Adresse IP non autorisée pour cette clé.");
       }
@@ -200,6 +204,7 @@ export function requireApiKey(...scopesRequis: ScopeApi[]): RequestHandler {
         partenaireId: cle.partenaireId,
         apiKeyId: cle.id,
         env: cle.environnement,
+        canal: cle.canal,
         scopes: cle.scopes,
       };
       // Horodatage best-effort : ne bloque pas la requête.

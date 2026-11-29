@@ -17,7 +17,7 @@ import { verifierPaiementAccident } from "../services/accident.js";
 import { DELAI_EXPIRATION_ATTENTE_MS } from "../services/paiementWave.js";
 import { refFactureDisponible, MAX_USAGES_REF_FACTURE } from "../services/incendie.js";
 import { mapperSouscriptionGenerique } from "../services/contratGenerique.js";
-import { SOUS_BRANCHES_ASSURANCES } from "../services/sousBranches.js";
+import { produitsDeGestion } from "../services/sousBranches.js";
 import { SANS_LOURD_GENERIQUE, SANS_IMAGES_HISTORIQUE, avecDonneesAllegees, idsAvecSelfie } from "../services/allegement.js";
 
 export const souscriptionsRouter = Router();
@@ -238,7 +238,7 @@ souscriptionsRouter.get(
     if (type !== "incendie" && type !== "accident") {
       const produitsGeneriques = await prisma.produit.findMany({
         where: {
-          sousBranche: { in: [...SOUS_BRANCHES_ASSURANCES] },
+          ...produitsDeGestion(),
           ...(type ? { code: type } : {}),
         },
       });

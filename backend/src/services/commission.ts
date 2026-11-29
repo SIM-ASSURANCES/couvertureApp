@@ -1,3 +1,5 @@
+import { estProduitOrange } from "./partnerOrangeProducts.js";
+import { produitsDeGestion } from "./sousBranches.js";
 import { prisma } from "../db.js";
 import { detailMensuelTarifFixe } from "./periodiciteDommages.js";
 
@@ -162,9 +164,11 @@ async function commissionSouscriptionsGeneriques(
   // × prime NETTE (TarifProduit.primeHT, repli sur le TTC si absente).
   const tarifMap = indexerTarifsCommission(tarifs, new Map(produits.map((p) => [p.id, p.code])));
   const tauxMap = new Map(produits.map((p) => [p.id, p.tauxCommission ?? TAUX_COMMISSION_DEFAUT]));
+  // Produits Orange : aucune commission, même avec un taux propre au partenaire.
+  const sansCommission = new Set(produits.filter((p) => estProduitOrange(p.code)).map((p) => p.id));
   return groups.reduce((s, g) => {
     const primeNette = tarifMap.get(`${g.produitId}:${g.montantPrime}`)?.primeHT ?? g.montantPrime;
-    const taux = tauxPartenaire ?? tauxMap.get(g.produitId) ?? TAUX_COMMISSION_DEFAUT;
+    const taux = sansCommission.has(g.produitId) ? 0 : tauxPartenaire ?? tauxMap.get(g.produitId) ?? TAUX_COMMISSION_DEFAUT;
     return s + primeNette * taux * (g._sum.nombrePaiements ?? g._count._all);
   }, 0);
 }
@@ -258,10 +262,12 @@ async function commissionSouscriptionsGeneriquesParAgent(
   ]);
   const tarifMap = indexerTarifsCommission(tarifs, new Map(produits.map((p) => [p.id, p.code])));
   const tauxMap = new Map(produits.map((p) => [p.id, p.tauxCommission ?? TAUX_COMMISSION_DEFAUT]));
+  // Produits Orange : aucune commission, même avec un taux propre au partenaire.
+  const sansCommission = new Set(produits.filter((p) => estProduitOrange(p.code)).map((p) => p.id));
   for (const g of groups) {
     const k = g.agentDistributionId ?? "";
     const primeNette = tarifMap.get(`${g.produitId}:${g.montantPrime}`)?.primeHT ?? g.montantPrime;
-    const taux = tauxPartenaire ?? tauxMap.get(g.produitId) ?? TAUX_COMMISSION_DEFAUT;
+    const taux = sansCommission.has(g.produitId) ? 0 : tauxPartenaire ?? tauxMap.get(g.produitId) ?? TAUX_COMMISSION_DEFAUT;
     const montant = primeNette * taux * (g._sum.nombrePaiements ?? g._count._all);
     result.set(k, (result.get(k) ?? 0) + montant);
   }
@@ -527,7 +533,7 @@ async function caHTGenerique(
   sousBranche: "ASSURANCES_ACCIDENTS" | "ASSURANCES_DOMMAGES",
   where: { partenaireId?: string; createdAt?: { gte: Date } }
 ): Promise<number> {
-  const produits = await prisma.produit.findMany({ where: { sousBranche } });
+  const produits = await prisma.produit.findMany({ where: produitsDeGestion(sousBranche) });
   if (produits.length === 0) return 0;
   const idsDynamique = produits
     .filter((p) => (PRODUITS_COMMISSION_DYNAMIQUE as readonly string[]).includes(p.code))

@@ -51,10 +51,12 @@ const produitCatalogue = {
     sousBranche: { type: ["string", "null"] },
     typePaiement: { type: "string" },
     actifPourPartenaire: { type: "boolean" },
-    kycRequis: { type: "boolean", description: "Si true, pieceIdentiteUrl + selfieUrl sont obligatoires à la souscription." },
+    kycRequis: { type: "boolean", description: "Indique les pièces requises par le formulaire du produit." },
     tauxCommissionApi: { type: "number" },
-    devisCalcule: { type: "boolean", description: "Toujours false pour les quatre produits ouverts : la prime se lit sur la formule choisie." },
-    souscriptionApi: { type: "boolean", description: "Toujours true pour les quatre produits ouverts à la clé API (RelaxMoto, RelaxAuto, RelaxAccidents Frais Médicaux, RelaxAccidents FM Livreurs/MotoTaxis)." },
+    devisCalcule: { type: "boolean", description: "true si la prime est calculée dynamiquement." },
+    souscriptionApi: { type: "boolean", description: "Indique si la souscription est disponible via cette clé." },
+    moyenPaiement: { type: ["string", "null"], enum: ["orange_money", null] },
+    formulaire: { type: ["string", "null"], description: "Pour la clé Orange Money : accidents, incendie_habitation ou voyage." },
     formules: { type: "array", items: formuleCatalogue },
   },
 };
@@ -117,7 +119,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
     title: "API partenaire SIM Assurances",
     version: "1.0.0",
     description:
-      "Accès serveur-à-serveur au catalogue et à la souscription. Option B : le partenaire encaisse lui-même la prime, puis la déclare via `confirmer-paiement`. Toutes les réponses de succès sont enveloppées `{ data, meta? }` ; les erreurs `{ error: { code, message, details? } }`.",
+      "Accès serveur-à-serveur au catalogue et à la souscription. Les clés standard utilisent le parcours d'encaissement partenaire. Les clés Orange Money dédiées ne voient que les trois produits Orange et doivent initier leur paiement via `paiement-orange-money`. Toutes les réponses de succès sont enveloppées `{ data, meta? }` ; les erreurs `{ error: { code, message, details? } }`.",
   },
   servers: [{ url: "/api/partner/v1" }],
   security: [{ bearerApiKey: [] }],
@@ -291,7 +293,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
         tags: ["Souscriptions"],
         summary: "Crée une souscription en attente de confirmation de paiement",
         description:
-          "Portée requise : `souscriptions:write`. Option B : aucune interaction de paiement ici. Seuls quatre produits sont ouverts à la clé API : `relaxmoto`, `relaxauto`, `relaxaccidents_fraismedicaux`, `relaxaccidents_fraismedicaux_livreurs` (tout autre code répond `403 produit_non_autorise`). `formule`, `pieceIdentiteUrl` + `selfieUrl` obligatoires (KYC).",
+          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis.",
         parameters: [idempotencyHeader],
         requestBody: {
           required: true,
@@ -299,7 +301,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["produit", "formule", "prospect", "pieceIdentiteUrl", "selfieUrl"],
+                required: ["produit", "prospect"],
                 properties: {
                   produit: { type: "string" },
                   formule: { type: "string", description: "= libelleVariante ; « mensuel » ou « annuel » pour RelaxMoto/Auto." },
@@ -325,6 +327,63 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     required: ["nom", "telephone"],
                     properties: { nom: { type: "string" }, telephone: { type: "string" } },
                   },
+                  formulaire: {
+                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl. Incendie exige une référence ou une photo pour CIE et SODECI.",
+                    oneOf: [
+                      {
+                        title: "Accidents Frais Médicaux",
+                        type: "object",
+                        required: ["profession", "ville", "commune", "beneficiaire", "signature"],
+                        properties: {
+                          profession: { type: "string", enum: ["livreur", "moto_taxi", "autre"] },
+                          ville: { type: "string" },
+                          commune: { type: "string" },
+                          adresse: { type: "string" },
+                          beneficiaire: {
+                            type: "object",
+                            required: ["nom", "telephone"],
+                            properties: { nom: { type: "string" }, telephone: { type: "string" } },
+                          },
+                          signature: { type: "string", description: "Data URL image." },
+                        },
+                      },
+                      {
+                        title: "Incendie Habitation",
+                        type: "object",
+                        required: ["typeConstruction", "numeroPieceIdentite", "nombrePieces", "ville", "commune", "quartier", "signature"],
+                        properties: {
+                          typeConstruction: { type: "string", enum: ["bois", "dur", "toit_paille", "banco"] },
+                          numeroPieceIdentite: { type: "string" },
+                          nombrePieces: { type: "integer", minimum: 1, maximum: 100 },
+                          ville: { type: "string" },
+                          commune: { type: "string" },
+                          quartier: { type: "string" },
+                          referenceFactureCie: { type: "string" },
+                          factureCieUrl: { type: "string", description: "Data URL image." },
+                          referenceFactureSodeci: { type: "string" },
+                          factureSodeciUrl: { type: "string", description: "Data URL image." },
+                          signature: { type: "string", description: "Data URL image." },
+                        },
+                      },
+                      {
+                        title: "Voyage",
+                        type: "object",
+                        required: ["compagnie", "lieuDepart", "lieuArrivee", "dateDepart", "beneficiaire", "signature"],
+                        properties: {
+                          compagnie: { type: "string" },
+                          lieuDepart: { type: "string" },
+                          lieuArrivee: { type: "string" },
+                          dateDepart: { type: "string", format: "date-time" },
+                          beneficiaire: {
+                            type: "object",
+                            required: ["nom", "telephone"],
+                            properties: { nom: { type: "string" }, telephone: { type: "string" } },
+                          },
+                          signature: { type: "string", description: "Data URL image." },
+                        },
+                      },
+                    ],
+                  },
                 },
               },
             },
@@ -339,7 +398,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                   type: "object",
                   properties: {
                     id: { type: "string" },
-                    statut: { type: "string", enum: ["en_attente_confirmation"] },
+                    statut: { type: "string", enum: ["en_attente_confirmation", "en_attente_paiement"] },
                     produit: { type: "string" },
                     formule: { type: "string" },
                     montantAPercevoir: { type: "integer" },
@@ -397,6 +456,36 @@ export const openapiPartnerV1: Record<string, unknown> = {
             },
           },
           "404": reponseErreur("`souscription_inconnue`."),
+        },
+      },
+    },
+    "/souscriptions/{id}/paiement-orange-money": {
+      post: {
+        tags: ["Souscriptions"],
+        summary: "Initie le paiement Orange Money",
+        description: "Réservé aux clés API Orange Money dédiées. Crée une session de paiement pour l'échéance initiale. Après le retour d'Orange, interroger GET /souscriptions/{id}; la confirmation, le contrat et la facture sont traités automatiquement.",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+          idempotencyHeader,
+        ],
+        responses: {
+          "200": {
+            description: "Session Orange Money créée.",
+            content: {
+              "application/json": {
+                schema: enveloppeSucces({
+                  type: "object",
+                  properties: {
+                    souscriptionId: { type: "string" },
+                    paymentUrl: { type: "string", format: "uri" },
+                    montant: { type: "integer" },
+                  },
+                }),
+              },
+            },
+          },
+          "403": reponseErreur("Clé d'un canal incompatible."),
+          "502": reponseErreur("Orange Money refuse l'initialisation."),
         },
       },
     },

@@ -21,6 +21,7 @@ export interface Partenaire {
   tauxCommission?: number | null;
   // Paiement (Wave/Djogana) désactivé par le Super Administrateur : ses clients souscrivent sans payer.
   paiementDesactive?: boolean;
+  orangeMoneyOnly?: boolean;
   produitIncendie: boolean;
   produitAccident: boolean;
   branche?: "INCENDIE_ACCIDENT" | "RELAX" | null;

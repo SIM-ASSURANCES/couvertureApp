@@ -1,5 +1,12 @@
 import type { Produit } from "@prisma/client";
+import type { CanalApiPartenaire, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
+import {
+  CODES_PRODUITS_API_ORANGE,
+  estProduitOrange,
+  garantiesVoyageOrangePourPrime,
+  PRODUITS_API_ORANGE,
+} from "./partnerOrangeProducts.js";
 
 // =====================================================================
 // Catalogue « côté partenaire » pour l'API serveur-à-serveur.
@@ -7,12 +14,9 @@ import { prisma } from "../db.js";
 // Remplace la résolution par QR code (routes/public.ts::resoudreQrCodeGenerique)
 // par une résolution par (partenaire, code produit).
 //
-// Visibilité (2026-11-16) : une clé API n'expose que QUATRE produits — RelaxMoto, RelaxAuto,
-// RelaxAccidents Frais Médicaux et RelaxAccidents FM Livreurs/MotoTaxis (`PRODUITS_EXPOSES_API`),
-// quels que soient les QR codes du partenaire. Les neuf autres (RelaxAccidents, RelaxVoyage, SecurHome,
-// SecurHome+, SecurPro, SecurMoto, Santé ×3) sont absents du catalogue et répondent 403
-// `produit_non_autorise` au devis comme à la souscription. (Historique : le 2026-11-12 le catalogue
-// affichait les 13 produits des trois Assurances ; avant, il se déduisait des QR codes du partenaire.)
+// Visibilité indépendante du QR : les clés standard exposent quatre produits Relax, les clés
+// `orange_money` trois produits dédiés (`PRODUITS_EXPOSES_API_ORANGE`). Les autres produits restent
+// exclus de ces catalogues et répondent 403 `produit_non_autorise`.
 // Restreindre un partenaire reste possible produit par produit (`Produit.actif`, `produitsDesactives` :
 // ils apparaissent alors avec `actifPourPartenaire: false`).
 //
@@ -31,6 +35,22 @@ export const PRODUITS_EXPOSES_API = new Set([
   "relaxaccidents_fraismedicaux",
   "relaxaccidents_fraismedicaux_livreurs",
 ]);
+
+export const PRODUITS_EXPOSES_API_ORANGE = new Set(CODES_PRODUITS_API_ORANGE);
+
+export function codesApiParCanal(canal: CanalApiPartenaire): Set<string> {
+  return canal === "orange_money" ? PRODUITS_EXPOSES_API_ORANGE : PRODUITS_EXPOSES_API;
+}
+
+/**
+ * Ventes qu'une clé peut RELIRE (statut, contrat, factures, renouvellement). Une clé standard voit toutes
+ * ses ventes non Orange — y compris celles de produits qui ne sont plus vendus par l'API (RelaxVoyage,
+ * Santé… vendus avant la restriction à 4 produits) — et une clé Orange les seules ventes Orange.
+ */
+export function filtreProduitsDuCanal(canal: CanalApiPartenaire): Prisma.ProduitWhereInput {
+  const codes = [...CODES_PRODUITS_API_ORANGE] as string[];
+  return canal === "orange_money" ? { code: { in: codes } } : { code: { notIn: codes } };
+}
 
 /**
  * Produits dont la prime sort du moteur de devis (services/cotations.ts) : le partenaire envoie leurs
@@ -51,7 +71,7 @@ export const PRODUITS_API_CALCULES = new Set([
 ]);
 
 /**
- * Produits que `POST /v1/souscriptions` sait créer (les 4 tarifés par formule + les 9 « calculés »).
+ * Produits que `POST /v1/souscriptions` sait créer (les produits standard et Orange + les produits calculés historiques).
  * Garde-fou : un produit exposé (`PRODUITS_EXPOSES_API`) mais non branché ici répond 501
  * `produit_non_supporte_api`.
  */
@@ -60,6 +80,7 @@ export const PRODUITS_SOUSCRIPTION_API = new Set([
   "relaxauto",
   "relaxaccidents_fraismedicaux",
   "relaxaccidents_fraismedicaux_livreurs",
+  ...CODES_PRODUITS_API_ORANGE,
   ...PRODUITS_API_CALCULES,
 ]);
 
@@ -94,6 +115,8 @@ export type ProduitCatalogue = {
   /** true = `POST /v1/souscriptions` sait créer ce produit (toujours vrai pour les produits exposés). */
   souscriptionApi: boolean;
   formules: FormuleCatalogue[];
+  moyenPaiement: "orange_money" | null;
+  formulaire: string | null;
 };
 
 export type ResolutionProduit =
@@ -101,14 +124,13 @@ export type ResolutionProduit =
   | { ok: false; raison: "inconnu" | "non_autorise" | "desactive" };
 
 /**
- * Ensemble des ids de produits que toute clé API peut voir : les quatre de `PRODUITS_EXPOSES_API` —
- * AVANT filtre actif/désactivé. Ne dépend pas des QR codes du partenaire (une clé API est un canal à
- * part entière, pas un QR) ; `_partenaireId` est gardé pour que la restriction par partenaire puisse
- * revenir ici sans changer les appelants.
+ * Ensemble des ids visibles par le canal de la clé, avant filtre actif/désactivé. Ne dépend pas des QR
+ * codes du partenaire (une clé API est un canal à part entière, pas un QR) ; `_partenaireId` est gardé
+ * pour que la restriction par partenaire puisse revenir ici sans changer les appelants.
  */
-async function produitIdsEligibles(_partenaireId: string): Promise<Set<string>> {
+async function produitIdsEligibles(_partenaireId: string, canal: CanalApiPartenaire): Promise<Set<string>> {
   const produits = await prisma.produit.findMany({
-    where: { code: { in: [...PRODUITS_EXPOSES_API] } },
+    where: { code: { in: [...codesApiParCanal(canal)] } },
     select: { id: true },
   });
   return new Set(produits.map((p) => p.id));
@@ -131,12 +153,13 @@ async function estDesactivePourPartenaire(partenaireId: string, produitId: strin
  */
 export async function resoudreProduitPourPartenaire(
   partenaireId: string,
-  code: string
+  code: string,
+  canal: CanalApiPartenaire = "standard"
 ): Promise<ResolutionProduit> {
   const produit = await prisma.produit.findUnique({ where: { code } });
   if (!produit || !produit.actif) return { ok: false, raison: "inconnu" };
 
-  const eligibles = await produitIdsEligibles(partenaireId);
+  const eligibles = await produitIdsEligibles(partenaireId, canal);
   if (!eligibles.has(produit.id)) return { ok: false, raison: "non_autorise" };
 
   if (await estDesactivePourPartenaire(partenaireId, produit.id)) {
@@ -146,8 +169,11 @@ export async function resoudreProduitPourPartenaire(
 }
 
 /** Catalogue complet visible par le partenaire (produits actifs ET désactivés, avec le drapeau). */
-export async function catalogueDuPartenaire(partenaireId: string): Promise<ProduitCatalogue[]> {
-  const eligibles = await produitIdsEligibles(partenaireId);
+export async function catalogueDuPartenaire(
+  partenaireId: string,
+  canal: CanalApiPartenaire = "standard"
+): Promise<ProduitCatalogue[]> {
+  const eligibles = await produitIdsEligibles(partenaireId, canal);
   if (eligibles.size === 0) return [];
 
   const [produits, partenaire, parametre] = await Promise.all([
@@ -171,19 +197,31 @@ export async function catalogueDuPartenaire(partenaireId: string): Promise<Produ
     libelle: p.libelle,
     branche: p.branche,
     sousBranche: p.sousBranche,
-    typePaiement: p.typePaiement,
+    typePaiement: canal === "orange_money" ? "ORANGE_MONEY" : p.typePaiement,
     actifPourPartenaire: p.actif && !desactives.has(p.id),
-    kycRequis: p.sousBranche === "ASSURANCES_ACCIDENTS",
-    tauxCommissionApi: p.tauxCommissionApi ?? tauxDefaut,
+    kycRequis: p.sousBranche === "ASSURANCES_ACCIDENTS" || p.code === "orange_accidents_frais_medicaux",
+    tauxCommissionApi: estProduitOrange(p.code) ? 0 : p.tauxCommissionApi ?? tauxDefaut,
     devisCalcule: p.tarifs.length === 0,
     souscriptionApi: PRODUITS_SOUSCRIPTION_API.has(p.code),
+    moyenPaiement: canal === "orange_money" ? "orange_money" : null,
+    formulaire:
+      canal === "orange_money"
+        ? p.code === PRODUITS_API_ORANGE.ACCIDENTS
+          ? "accidents"
+          : p.code === PRODUITS_API_ORANGE.INCENDIE
+            ? "incendie_habitation"
+            : "voyage"
+        : null,
     formules: p.tarifs.map((t) => ({
       libelleVariante: t.libelleVariante,
       prime: t.prime,
       primeHT: t.primeHT,
       capitalGaranti: t.capitalGaranti,
       cycleFacturation: t.libelleVariante,
-      garanties: t.donneesSpecifiques ?? null,
+      garanties:
+        p.code === PRODUITS_API_ORANGE.VOYAGE
+          ? garantiesVoyageOrangePourPrime(t.prime, t.donneesSpecifiques)
+          : t.donneesSpecifiques ?? null,
     })),
   }));
 }
@@ -194,9 +232,10 @@ export async function catalogueDuPartenaire(partenaireId: string): Promise<Produ
  * Priorité : Produit.tauxCommissionApi, sinon Parametre.tauxCommissionApiDefaut.
  */
 export async function calculerCommissionApi(
-  produit: { tauxCommissionApi: number | null },
+  produit: { code?: string; tauxCommissionApi: number | null },
   primeHT: number
 ): Promise<number> {
+  if (produit.code && estProduitOrange(produit.code)) return 0;
   const parametre = await prisma.parametre.findUnique({ where: { id: 1 } });
   const taux = produit.tauxCommissionApi ?? parametre?.tauxCommissionApiDefaut ?? TAUX_COMMISSION_API_REPLI;
   return Math.round(primeHT * taux);

@@ -119,6 +119,7 @@ meRouter.get(
         nomCommerce: p.nomCommerce,
         nomResponsable: p.nomResponsable,
         localisation: p.localisation,
+        orangeMoneyOnly: p.orangeMoneyOnly,
       },
       produit,
       clientsIncendie: inc.count,
@@ -158,7 +159,12 @@ meRouter.get(
 /** Catalogue des produits filtrables de la branche Accidents/Dommages (pour le filtre "Mes dernières souscriptions"). */
 meRouter.get(
   "/catalogue-branche",
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const partenaire = await prisma.partenaire.findUnique({
+      where: { id: req.user!.sub },
+      select: { orangeMoneyOnly: true },
+    });
+    if (partenaire?.orangeMoneyOnly) return res.json([]);
     const produits = await prisma.produit.findMany({
       where: { sousBranche: { in: [...SOUS_BRANCHES_ASSURANCES] } },
       orderBy: { ordre: "asc" },
@@ -213,6 +219,9 @@ meRouter.get(
       | "UNIFIE";
     const p = await prisma.partenaire.findUnique({ where: { id: req.user!.sub } });
     if (!p) return res.status(404).json({ error: "Introuvable" });
+    if (p.orangeMoneyOnly) {
+      return res.status(403).json({ error: "Ce partenaire n'a pas accès aux QR standards." });
+    }
 
     // QR "sélecteur" scopé à une seule Assurance (figé à la création, rétrocompatibilité).
     if (produit === "ASSURANCES_ACCIDENTS" || produit === "ASSURANCES_DOMMAGES") {
@@ -336,6 +345,7 @@ meRouter.get(
       nomResponsable: p.nomResponsable,
       telephone: p.telephone,
       localisation: p.localisation,
+      orangeMoneyOnly: p.orangeMoneyOnly,
       email: p.email,
     });
   })
@@ -441,6 +451,9 @@ meRouter.post(
     const data = agentSchema.parse(req.body);
     const p = await prisma.partenaire.findUnique({ where: { id: req.user!.sub } });
     if (!p) return res.status(404).json({ error: "Introuvable" });
+    if (p.orangeMoneyOnly) {
+      return res.status(403).json({ error: "Les partenaires Orange Money n'ont pas accès aux ventes par agents." });
+    }
 
     // L'agent hérite de(s) Assurance(s)/produit(s) du partenaire — même QR
     // sélecteur que lui, qu'il soit scopé à une Assurance (`sousBranche`

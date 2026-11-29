@@ -44,6 +44,10 @@ export interface ContratAccident {
   prenom?: string | null;
   telephone: string;
   dateNaissance?: string | null;
+  orange?: boolean;
+  profession?: string | null;
+  ville?: string | null;
+  commune?: string | null;
   montant: number;
   capitalGaranti: number;
   signature?: string | null;
@@ -209,7 +213,9 @@ export interface ContratSecurhomeIncendie {
   prenom?: string | null;
   telephone: string;
   nombrePieces: number;
-  statutOccupation: "proprietaire" | "locataire";
+  statutOccupation?: "proprietaire" | "locataire" | null;
+  orange?: boolean;
+  typeConstruction?: string | null;
   referenceCIE?: string | null;
   referenceSODECI?: string | null;
   lieuHabitation?: string | null;
@@ -636,7 +642,7 @@ export async function renderContratIncendie(c: ContratIncendie): Promise<string>
 export async function renderContratAccident(c: ContratAccident): Promise<string> {
   const cp = `
   ${header(c.numeroPolice)}
-  <h1>Bulletin de souscription — RELAXACCIDENTS</h1>
+  <h1>Bulletin de souscription — ${c.orange ? "ACCIDENTS FRAIS MÉDICAUX" : "RELAXACCIDENTS"}</h1>
   <div class="sub">Assurance Accidents · Distribué via ${val(c.partenaire)}</div>
 
   <h2>Conditions Particulières</h2>
@@ -649,6 +655,7 @@ export async function renderContratAccident(c: ContratAccident): Promise<string>
   <table>
     <tr><td class="k">Souscripteur / Assuré</td><td>${val(c.prenom)} ${val(c.nom)}</td><td class="k">Contact</td><td>${val(c.telephone)}</td></tr>
     <tr><td class="k">Date de naissance</td><td>${dfr(c.dateNaissance)}</td><td class="k">Frais médicaux &amp; pharmaceutiques</td><td>${fcfa(c.capitalGaranti)}</td></tr>
+    ${c.orange ? `<tr><td class="k">Profession</td><td>${val(c.profession)}</td><td class="k">Lieu d'habitation</td><td>${val([c.ville, c.commune].filter(Boolean).join(", "))}</td></tr>` : ""}
     ${c.capitalDeces ? `<tr><td class="k">Décès</td><td>${fcfa(c.capitalDeces)}</td><td class="k"></td><td></td></tr>` : ""}
   </table>
 
@@ -667,7 +674,7 @@ export async function renderContratAccident(c: ContratAccident): Promise<string>
     les Conditions Générales police RELAXACCIDENTS (MFB/DGTCP/DA/N° 01507 du 19 JUIN 2025) et les présentes Conditions Particulières.
     <br/><br/>
     <b>En cas de sinistre :</b> le déclarer à SIM ASSURANCES (e-mail info@simassurances.com, 08 BP M4141 ABIDJAN 08,
-    ou tél/WhatsApp 07 99 44 57 57), muni de la CNI, des ordonnances et factures médicales et du numéro Wave.
+    ou tél/WhatsApp 07 99 44 57 57), muni de la CNI, des ordonnances et factures médicales et du numéro ${c.orange ? "Orange Money" : "Wave"}.
     Le paiement intervient sous 10 jours maximum après réception des pièces.
     Le souscripteur reconnaît avoir pris connaissance des Conditions Générales RELAXACCIDENTS.
   </div>
@@ -1023,7 +1030,7 @@ export async function renderContratSecurMoto(c: ContratSecurMoto): Promise<strin
 export async function renderContratSecurhomeIncendie(c: ContratSecurhomeIncendie): Promise<string> {
   const cp = `
   ${header(c.numeroPolice)}
-  <h1>Bulletin de souscription — SECURHOME</h1>
+  <h1>Bulletin de souscription — ${c.orange ? "FORFAIT INCENDIE HABITATION" : "SECURHOME"}</h1>
   <div class="sub">Assurance Incendie Habitation · Distribué via ${val(c.partenaire)}</div>
 
   <h2>Conditions Particulières</h2>
@@ -1035,25 +1042,33 @@ export async function renderContratSecurhomeIncendie(c: ContratSecurhomeIncendie
 
   <table>
     <tr><td class="k">Souscripteur / Assuré</td><td>${val(c.prenom)} ${val(c.nom)}</td><td class="k">Contact</td><td>${val(c.telephone)}</td></tr>
-    <tr><td class="k">Statut</td><td>${c.statutOccupation === "locataire" ? "Locataire" : "Propriétaire"}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>
+    ${
+      c.orange
+        ? `<tr><td class="k">Type de construction</td><td>${val(c.typeConstruction)}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>`
+        : `<tr><td class="k">Statut</td><td>${c.statutOccupation === "locataire" ? "Locataire" : "Propriétaire"}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>`
+    }
     ${c.referenceCIE ? `<tr><td class="k">Référence CIE</td><td colspan="3">${val(c.referenceCIE)}</td></tr>` : ""}
     ${ligneLogement(c)}
   </table>
 
   <div class="note">
-    Le présent contrat conclu entre le Souscripteur (ci-dessus) et SIM ASSURANCES CI (l'Assureur) est constitué par
+    ${
+      c.orange
+        ? `<b>Garantie selon le barème Orange X SIM Assurances :</b> incendie de l'habitation déclarée, pour un capital forfaitaire de ${fcfa(c.capitalGaranti)}.`
+        : `Le présent contrat conclu entre le Souscripteur (ci-dessus) et SIM ASSURANCES CI (l'Assureur) est constitué par
     les Conditions Générales SECURDOMMAGE (MFB/DGTCP/DA/N° 01498 du 19 JUIN 2025) et le présent bulletin de souscription.
     <br/><br/>
     <b>Risques garantis :</b> Incendie / Explosion de l'habitation désignée. <b>Ne sont pas couvertes</b> les constructions
     en bois et le changement de domicile en cours de contrat. <b>Indemnisation :</b> <b>montant forfaitaire de ${fcfa(c.capitalGaranti)}</b>
     (SIM ASSURANCES pourra recourir à un expert pour la validation du montant à payer).
-    Le souscripteur reconnaît avoir pris connaissance des Conditions Générales SECURDOMMAGE.
+    Le souscripteur reconnaît avoir pris connaissance des Conditions Générales SECURDOMMAGE.`
+    }
   </div>
   ${RECLAMATION}
   ${signatures(c.signature)}`;
 
-  const cg = await loadCG("incendie");
-  const cgSection = `<div class="pagebreak"></div><h2>Conditions Générales — SECURDOMMAGE</h2><div class="cg">${cg}</div>`;
+  const cg = c.orange ? "" : await loadCG("incendie");
+  const cgSection = cg ? `<div class="pagebreak"></div><h2>Conditions Générales — SECURDOMMAGE</h2><div class="cg">${cg}</div>` : "";
   return document_(`Contrat ${c.numeroPolice}`, cp + cgSection);
 }
 

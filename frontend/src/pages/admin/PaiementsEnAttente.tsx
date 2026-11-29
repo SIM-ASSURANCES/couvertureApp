@@ -1,3 +1,4 @@
+import { estProduitOrange } from "../../produitsOrange";
 import { useState } from "react";
 import { RefreshCw, Send, Trash2, Eye, X, FileSpreadsheet, CreditCard } from "lucide-react";
 import { BadgeAssurance } from "../../components/BadgeAssurance";
@@ -333,7 +334,7 @@ export default function PaiementsEnAttente() {
                         >
                           <Eye size={15} />
                         </button>
-                        {isSuper && (
+                        {isSuper && !estProduitOrange(r.produit) && (
                           <button
                             className="btn btn-primary"
                             style={{ padding: "7px 10px", display: "flex", alignItems: "center", gap: 6 }}

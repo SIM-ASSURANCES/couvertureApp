@@ -7,9 +7,13 @@ export function newQrToken(prefix: string) {
   return `${prefix}_${randomUUID().slice(0, 8)}`;
 }
 
+export function urlPublique(path: string) {
+  return `${BASE}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 /** produitCode : code générique du produit ("incendie", "accident", "relaxmoto", "relaxauto"...) */
 export function qrTargetUrl(produitCode: string, token: string) {
-  return `${BASE}/s/${produitCode}/${token}`;
+  return urlPublique(`/s/${produitCode}/${token}`);
 }
 
 async function qrDataUrlPourCible(url: string, couleur: string): Promise<string> {
@@ -18,6 +22,10 @@ async function qrDataUrlPourCible(url: string, couleur: string): Promise<string>
     margin: 2,
     color: { dark: couleur, light: "#ffffff" },
   });
+}
+
+export function qrDataUrlLien(url: string, couleur: string = "#004b9c"): Promise<string> {
+  return qrDataUrlPourCible(url, couleur);
 }
 
 /** couleur : Produit.couleurQr — passée par l'appelant (résolue via Prisma), #004b9c par défaut */

@@ -45,6 +45,11 @@ enum EnvApiKey {
   test
 }
 
+enum CanalApiPartenaire {
+  standard
+  orange_money
+}
+
 enum StatutApiKey {
   active
   revoquee
@@ -206,6 +211,8 @@ model Partenaire {
   // SANS payer (ni Wave ni Djogana) — la souscription est confirmée aussitôt, avec contrat et carte de
   // prise en charge et facture comme d'habitude. Voir services/paiementDesactive.ts.
   paiementDesactive   Boolean                @default(false)
+  // Partenaire distribuant exclusivement les produits Orange Money via l'API.
+  orangeMoneyOnly     Boolean                @default(false)
   // Catégorie d'intermédiaire (1 à N, voir services/identifiantsPartenaires.ts)
   // et identifiant dérivé "<catégorie>.<n° d'ordre dans la catégorie>" (ex.
   // 1.0001). Les deux sont figés dès l'attribution de l'identifiant : changer
@@ -631,6 +638,8 @@ model Produit {
   typePaiement          TypePaiement
   couleurQr             String         @default("#004b9c")
   actif                 Boolean        @default(true)
+  // Réservé à un canal d'intégration dédié, hors des catalogues QR/publics.
+  apiOnly               Boolean        @default(false)
   ordre                 Int            @default(0)
   createdAt             DateTime       @default(now())
   // Taux de commission (décimal, ex. 0.20 = 20%) pour un produit à devis
@@ -1692,6 +1701,7 @@ model PartnerApiKey {
   // seule fois, à la création (voir POST /partenaires/:id/api-key).
   hash           String
   environnement  EnvApiKey    @default(live)
+  canal          CanalApiPartenaire @default(standard)
   // Portées accordées : "catalogue:read", "souscriptions:write",
   // "souscriptions:read", "documents:read".
   scopes         String[]

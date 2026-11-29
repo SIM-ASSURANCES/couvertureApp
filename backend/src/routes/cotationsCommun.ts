@@ -31,13 +31,18 @@ interface Auteur {
 
 async function resoudreAuteur(req: AuthedRequest): Promise<Auteur | null> {
   if (req.user!.type === "partenaire") {
+    const partenaire = await prisma.partenaire.findUnique({
+      where: { id: req.user!.sub },
+      select: { orangeMoneyOnly: true },
+    });
+    if (!partenaire || partenaire.orangeMoneyOnly) return null;
     return { partenaireId: req.user!.sub, agentDistributionId: null };
   }
   const agent = await prisma.agentDistribution.findUnique({
     where: { id: req.user!.sub },
-    select: { partenaireId: true },
+    select: { partenaireId: true, partenaire: { select: { orangeMoneyOnly: true } } },
   });
-  if (!agent) return null;
+  if (!agent || agent.partenaire.orangeMoneyOnly) return null;
   return { partenaireId: agent.partenaireId, agentDistributionId: req.user!.sub };
 }
 

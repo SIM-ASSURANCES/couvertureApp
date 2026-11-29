@@ -16,7 +16,7 @@ import {
 } from "../services/notify.js";
 import { DELAI_EXPIRATION_ATTENTE_MS, confirmerEcheance, verifierPaiementEcheance } from "../services/paiementWave.js";
 import { paiementBloqueParValidation } from "../services/assurancesSante.js";
-import { SOUS_BRANCHES_ASSURANCES, estSousBrancheAssurance, type SousBrancheAssurance } from "../services/sousBranches.js";
+import { estSousBrancheAssurance, produitsDeGestion, sousBrancheDeGestion, type SousBrancheAssurance } from "../services/sousBranches.js";
 import {
   CorrectionRefusee,
   MODELES_SOUSCRIPTION,
@@ -142,7 +142,7 @@ const RENOUVELLEMENT_FENETRE_MS = 5 * 24 * 60 * 60 * 1000;
  */
 async function purgerAttentesExpirees(): Promise<void> {
   const produits = await prisma.produit.findMany({
-    where: { sousBranche: { in: [...SOUS_BRANCHES_ASSURANCES] } },
+    where: produitsDeGestion(),
     select: { id: true },
   });
   if (produits.length === 0) return;
@@ -170,7 +170,7 @@ assurancesBrancheRouter.get(
   "/catalogue",
   asyncHandler(async (_req, res) => {
     const produits = await prisma.produit.findMany({
-      where: { sousBranche: { in: [...SOUS_BRANCHES_ASSURANCES] } },
+      where: produitsDeGestion(),
       orderBy: { ordre: "asc" },
     });
     res.json([
@@ -179,7 +179,7 @@ assurancesBrancheRouter.get(
       // absent de ce catalogue filtrable (masqué à la demande, 2026-09-18) : produit
       // historique, plus vendu. Les clients déjà souscrits restent visibles dans les
       // listes générales (ClientsIncendie.tsx notamment), seul le filtre disparaît.
-      ...produits.map((p) => ({ sousBranche: p.sousBranche as SousBranche, code: p.code, libelle: p.libelle })),
+      ...produits.map((p) => ({ sousBranche: sousBrancheDeGestion(p) as SousBranche, code: p.code, libelle: p.libelle })),
     ]);
   })
 );
@@ -192,9 +192,7 @@ export async function fetchGenerique(f: Filtres, limit?: number): Promise<Souscr
   }
   if (f.produit === CODE_INCENDIE_HISTORIQUE || f.produit === CODE_ACCIDENT_HISTORIQUE) return [];
 
-  const produits = await prisma.produit.findMany({
-    where: { sousBranche: f.sousBranche ? f.sousBranche : { in: [...SOUS_BRANCHES_ASSURANCES] } },
-  });
+  const produits = await prisma.produit.findMany({ where: produitsDeGestion(f.sousBranche) });
   return fetchGeneriqueParProduitIds(produits.map((p) => p.id), f, limit);
 }
 
@@ -258,7 +256,7 @@ async function fetchGeneriqueParProduitIds(produitIds: string[], f: Filtres, lim
   });
   return rows.map((r) => ({
     id: r.id,
-    sousBranche: r.produit.sousBranche as SousBranche,
+    sousBranche: sousBrancheDeGestion(r.produit) as SousBranche,
     produit: r.produit.code,
     produitLibelle: r.produit.libelle,
     clientIdentifiant: r.client?.identifiant ?? null,
@@ -415,7 +413,7 @@ async function agregatGenerique(f: Filtres): Promise<{ nombre: number; montant: 
     return { nombre: 0, montant: 0 };
   } else {
     const produits = await prisma.produit.findMany({
-      where: { sousBranche: f.sousBranche ? f.sousBranche : { in: [...SOUS_BRANCHES_ASSURANCES] } },
+      where: produitsDeGestion(f.sousBranche),
       select: { id: true },
     });
     produitIds = produits.map((p) => p.id);
@@ -495,7 +493,7 @@ assurancesBrancheRouter.get(
   asyncHandler(async (req, res) => {
     const f = parseFiltres({ ...(req.query as Record<string, string | undefined>), statut: "confirme", produit: undefined });
     const produits = await prisma.produit.findMany({
-      where: { sousBranche: f.sousBranche ? f.sousBranche : { in: [...SOUS_BRANCHES_ASSURANCES] } },
+      where: produitsDeGestion(f.sousBranche),
       select: { id: true, code: true, libelle: true },
     });
     const [groupes, accident] = await Promise.all([
@@ -570,9 +568,13 @@ assurancesBrancheRouter.post(
   asyncHandler(async (req: AuthedRequest, res) => {
     const s = await prisma.souscription.findUnique({
       where: { id: req.params.id },
-      include: { produit: { select: { code: true, sousBranche: true } } },
+      include: { produit: { select: { code: true, sousBranche: true, apiOnly: true } } },
     });
     if (!s) return res.status(404).json({ error: "Introuvable" });
+    // Produits Orange Money : payés uniquement par Orange Money — jamais de lien Wave.
+    if (s.produit.apiOnly) {
+      return res.status(400).json({ error: "Les produits Orange Money ne se renouvellent pas par un lien Wave." });
+    }
     // Trajet ponctuel de 24h : rien à reconduire, un nouveau voyage suppose
     // une nouvelle souscription (voir aussi POST /client/renouveler).
     if (s.produit.code === "relaxvoyage") {
@@ -704,9 +706,13 @@ assurancesBrancheRouter.post(
     const data = paiementManuelSchema.parse(req.body);
     const s = await prisma.souscription.findUnique({
       where: { id: req.params.id },
-      include: { paiements: true },
+      include: { paiements: true, produit: { select: { apiOnly: true } } },
     });
     if (!s) return res.status(404).json({ error: "Souscription introuvable." });
+    // Le paiement manuel ne connaît que Wave et Djogana : il fausserait la référence d'une vente Orange.
+    if (s.produit.apiOnly) {
+      return res.status(400).json({ error: "Ce produit se paie uniquement par Orange Money : pas de paiement manuel." });
+    }
     if (s.waveStatut === "confirme") {
       return res.status(409).json({ error: "Cette souscription est déjà confirmée." });
     }

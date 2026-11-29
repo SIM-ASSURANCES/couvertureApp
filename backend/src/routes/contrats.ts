@@ -118,6 +118,10 @@ const relaxaccidentsFraisMedicauxSchema = z.object({
     prenom: texteOpt(120),
     telephone: texte(40),
     dateNaissance: texteOpt(40),
+    profession: texteOpt(80),
+    ville: texteOpt(120),
+    commune: texteOpt(120),
+    beneficiaire: z.object({ nom: texte(120), telephone: texte(40) }).nullish(),
     montant,
     capitalGaranti: montant,
     signature: dataUrlSignature,
@@ -174,6 +178,7 @@ const relaxvoyageSchema = z.object({
     capitalGaranti: montant,
     fraisSante: montant.nullish(),
     bagages: texteOpt(120),
+    beneficiaire: z.object({ nom: texte(120), telephone: texte(40) }).nullish(),
     signature: dataUrlSignature,
   }),
 });
@@ -331,8 +336,12 @@ const securhomeIncendieSchema = z.object({
     nom: texteOpt(120),
     prenom: texteOpt(120),
     telephone: texte(40),
-    nombrePieces: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
-    statutOccupation: z.enum(["proprietaire", "locataire"]),
+    nombrePieces: z.number().int().positive().max(100),
+    statutOccupation: z.enum(["proprietaire", "locataire"]).nullable().optional(),
+    typeConstruction: texteOpt(40),
+    referenceCIE: texteOpt(120),
+    referenceSODECI: texteOpt(120),
+    lieuHabitation: texteOpt(200),
     montant,
     capitalGaranti: montant,
     signature: dataUrlSignature,
@@ -548,11 +557,15 @@ type TypeAvecVerification =
 // vérifiable — rejette un id qui existe mais correspond à un AUTRE produit
 // que celui annoncé (ex. id RelaxVoyage envoyé avec type "relaxmoto_relaxauto").
 const CODES_PRODUIT_PAR_TYPE: Partial<Record<TypeAvecVerification, string[]>> = {
-  relaxaccidents_fraismedicaux: ["relaxaccidents_fraismedicaux", "relaxaccidents_fraismedicaux_livreurs"],
+  relaxaccidents_fraismedicaux: [
+    "relaxaccidents_fraismedicaux",
+    "relaxaccidents_fraismedicaux_livreurs",
+    "orange_accidents_frais_medicaux",
+  ],
   relaxmoto_relaxauto: ["relaxmoto", "relaxauto"],
-  relaxvoyage: ["relaxvoyage"],
+  relaxvoyage: ["relaxvoyage", "orange_voyage"],
   relaxaccidents_generale: ["relaxaccidents"],
-  securhome_incendie: ["securhome"],
+  securhome_incendie: ["securhome", "orange_incendie_habitation"],
   assurance_sante: [...PRODUITS_SANTE],
 };
 
@@ -655,6 +668,11 @@ async function chargerDonneesVerifieesServeur(
       capitalDeces: d.capitalDeces,
       optionDeces: d.optionDeces,
       beneficiaire: d.beneficiaire,
+      // Présentation propre au produit Orange (titre, profession, moyen de paiement).
+      orange: s.produit.code === "orange_accidents_frais_medicaux",
+      profession: d.profession,
+      ville: d.ville,
+      commune: d.communeQuartier,
     };
   }
   if (type === "relaxmoto_relaxauto") {
@@ -758,8 +776,11 @@ async function chargerDonneesVerifieesServeur(
     telephone: d.telephone,
     nombrePieces: d.nombrePieces,
     statutOccupation: d.statutOccupation,
+    orange: s.produit.code === "orange_incendie_habitation",
+    typeConstruction: d.typeConstruction,
     referenceCIE: d.refFacture,
     referenceSODECI: d.refSodeci,
+    // Contient déjà ville, commune et quartier pour le produit Orange.
     lieuHabitation: d.lieuHabitation,
     montant: d.montant,
     capitalGaranti: d.capitalGaranti,
@@ -827,9 +848,10 @@ async function identifiantIntermediaire(type: TypeContrat, souscriptionId: strin
 export function typeContratDuProduit(code: string): TypeContrat | null {
   if (code === "relaxmoto" || code === "relaxauto") return "relaxmoto_relaxauto";
   if (code === "relaxaccidents_fraismedicaux" || code === "relaxaccidents_fraismedicaux_livreurs") return "relaxaccidents_fraismedicaux";
-  if (code === "relaxvoyage") return "relaxvoyage";
+  if (code === "orange_accidents_frais_medicaux") return "relaxaccidents_fraismedicaux";
+  if (code === "relaxvoyage" || code === "orange_voyage") return "relaxvoyage";
   if (code === "relaxaccidents") return "relaxaccidents_generale";
-  if (code === "securhome") return "securhome_incendie";
+  if (code === "securhome" || code === "orange_incendie_habitation") return "securhome_incendie";
   if (code === "securhome_dommages" || code === "securpro_dommages" || code === "securmoto") return code;
   if (estProduitSante(code)) return "assurance_sante";
   return null;
