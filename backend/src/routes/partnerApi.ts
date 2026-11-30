@@ -416,7 +416,9 @@ const formulaireAccidentsOrangeSchema = z.object({
   profession: z.enum(["livreur", "moto_taxi", "autre"]),
   ville: z.string().trim().min(1).max(120),
   commune: z.string().trim().min(1).max(120),
-  adresse: z.string().trim().max(200).optional(),
+  // Adresse exigée par NOVELIA pour la carte de prise en charge.
+  adresse: z.string().trim().min(1).max(200),
+  typePiece: z.enum(["CNI", "Passeport"]).default("CNI"),
   beneficiaire: z.object({
     nom: z.string().trim().min(2).max(120),
     telephone: z.string().trim().min(6).max(40),
@@ -524,18 +526,35 @@ async function souscrireProduitOrange(
     if (!data.pieceIdentiteUrl) {
       return apiError(res, 400, "piece_identite_requise", "La photo de la CNI ou du passeport est obligatoire.");
     }
+    if (!data.selfieUrl) {
+      return apiError(res, 400, "selfie_requis", "« selfieUrl » est obligatoire : la photo figure sur la carte de prise en charge.");
+    }
+    // Identité exigée par NOVELIA : sans elle, la carte ne serait jamais émise après le paiement.
+    const { civilite, sexe, dateNaissance, numeroPieceIdentite } = data.prospect;
+    const manquants = Object.entries({ civilite, sexe, dateNaissance, numeroPieceIdentite })
+      .filter(([, valeur]) => !valeur)
+      .map(([champ]) => `prospect.${champ}`);
+    if (manquants.length) {
+      return apiError(res, 400, "identite_incomplete", `Champs obligatoires pour la carte de prise en charge : ${manquants.join(", ")}.`);
+    }
+    if (dateNaissance! > new Date()) {
+      return apiError(res, 400, "date_naissance_invalide", "La date de naissance ne peut pas être dans le futur.");
+    }
     donneesSpecifiques = {
       profession: parsed.data.profession,
       ville: parsed.data.ville,
       commune: parsed.data.commune,
       communeQuartier: parsed.data.commune,
-      adresse: parsed.data.adresse ?? null,
+      adresse: parsed.data.adresse,
       signature: parsed.data.signature,
       garantieDeces: { capital: 100_000 },
       beneficiaire: parsed.data.beneficiaire,
     };
     pieceIdentiteUrl = data.pieceIdentiteUrl;
-    documents = [{ type: TypeDocument.CNI, url: data.pieceIdentiteUrl }];
+    documents = [
+      { type: TypeDocument[parsed.data.typePiece], url: data.pieceIdentiteUrl },
+      { type: TypeDocument.Selfie, url: data.selfieUrl },
+    ];
   } else if (produit.code === PRODUITS_API_ORANGE.INCENDIE) {
     const parsed = formulaireIncendieOrangeSchema.safeParse(formulaire);
     if (!parsed.success) {
@@ -625,6 +644,7 @@ async function souscrireProduitOrange(
       telephone: data.prospect.telephone,
       dateNaissance: data.prospect.dateNaissance ?? null,
       sexe: data.prospect.sexe ?? null,
+      civilite: data.prospect.civilite ?? null,
       email: data.prospect.email ?? null,
       ville: typeof donneesSpecifiques.ville === "string" ? donneesSpecifiques.ville : data.prospect.ville ?? null,
       commune: typeof donneesSpecifiques.commune === "string" ? donneesSpecifiques.commune : data.prospect.commune ?? null,

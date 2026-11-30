@@ -559,7 +559,10 @@ export default function ClientDashboard() {
 
               {/* RelaxVoyage : pièce d'identité collectée, pas de photo
                   selfie ni de carte de prise en charge (voir Souscription.tsx). */}
-              {moi.produitCode !== "relaxvoyage" && !estProduitSante(moi.produitCode) && (
+              {moi.produitCode !== "relaxvoyage" &&
+                moi.produitCode !== "orange_incendie_habitation" &&
+                moi.produitCode !== "orange_voyage" &&
+                !estProduitSante(moi.produitCode) && (
                 <button
                   onClick={voirCarte}
                   disabled={telechargementCarte}

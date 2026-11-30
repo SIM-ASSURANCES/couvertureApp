@@ -42,6 +42,8 @@ const OFFRE_PAR_PRODUIT: Record<string, string> = {
   relaxaccidents_fraismedicaux_livreurs: "RELAXACCIDENTLT",
   relaxaccidents_fraismedicaux: "RELAXACCIDENTSGP",
   relaxaccidents: "RELAXACCIDENTSGP",
+  // Accidents Orange : mêmes montants que RAF FM à 1 000 F → mêmes codes (choisis par profession dans offreNovelia).
+  orange_accidents_frais_medicaux: "RELAXACCIDENTSGP",
 };
 
 /**
@@ -93,6 +95,13 @@ export function offreNovelia(
 ): string | undefined {
   const parDefaut = OFFRE_PAR_PRODUIT[produitCode];
   if (!parDefaut) return undefined;
+  if (produitCode === "orange_accidents_frais_medicaux") {
+    const profession = (s.donneesSpecifiques as { profession?: unknown } | null)?.profession;
+    // Livreurs et moto-taxis : code « Livreurs/MotoTaxis » ; les autres : code grand public.
+    return profession === "livreur" || profession === "moto_taxi"
+      ? OFFRE_PAR_FORMULE.relaxaccidents_fraismedicaux_livreurs["1000"]
+      : OFFRE_PAR_FORMULE.relaxaccidents_fraismedicaux["1000"];
+  }
   const cle = cleFormuleNovelia(produitCode, s);
   if (cle == null) return parDefaut;
   const offre = OFFRE_PAR_FORMULE[produitCode]?.[cle];

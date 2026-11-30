@@ -151,6 +151,12 @@ export default function OrangePreview() {
     telephone: "",
   });
   const [accidents, setAccidents] = useState({
+    civilite: "",
+    sexe: "",
+    dateNaissance: "",
+    adresse: "",
+    typePiece: "",
+    numeroPieceIdentite: "",
     profession: "",
     ville: "",
     commune: "",
@@ -178,6 +184,7 @@ export default function OrangePreview() {
     beneficiaireTelephone: "",
   });
   const [photoCni, setPhotoCni] = useState<string | null>(null);
+  const [photoSelfie, setPhotoSelfie] = useState<string | null>(null);
   const [photoCie, setPhotoCie] = useState<string | null>(null);
   const [photoSodeci, setPhotoSodeci] = useState<string | null>(null);
 
@@ -394,6 +401,31 @@ export default function OrangePreview() {
           {selectedCode === "orange_accidents_frais_medicaux" && (
             <>
               <section style={{ marginTop: 20 }}>
+                <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Identité (carte de prise en charge)</h3>
+                <div className="orange-preview-grid">
+                  <ChampChoix
+                    label="Civilité"
+                    value={accidents.civilite}
+                    onChange={(civilite) => setAccidents((ancien) => ({ ...ancien, civilite }))}
+                    options={[{ value: "M.", label: "M." }, { value: "MME", label: "Mme" }, { value: "MLLE", label: "Mlle" }]}
+                  />
+                  <ChampChoix
+                    label="Sexe"
+                    value={accidents.sexe}
+                    onChange={(sexe) => setAccidents((ancien) => ({ ...ancien, sexe }))}
+                    options={[{ value: "masculin", label: "Masculin" }, { value: "feminin", label: "Féminin" }]}
+                  />
+                  <ChampTexte label="Date de naissance" type="date" value={accidents.dateNaissance} onChange={(dateNaissance) => setAccidents((ancien) => ({ ...ancien, dateNaissance }))} required max={new Date().toISOString().slice(0, 10)} />
+                  <ChampChoix
+                    label="Type de pièce"
+                    value={accidents.typePiece}
+                    onChange={(typePiece) => setAccidents((ancien) => ({ ...ancien, typePiece }))}
+                    options={[{ value: "CNI", label: "CNI" }, { value: "Passeport", label: "Passeport" }]}
+                  />
+                  <ChampTexte label="Numéro de la pièce" value={accidents.numeroPieceIdentite} onChange={(numeroPieceIdentite) => setAccidents((ancien) => ({ ...ancien, numeroPieceIdentite }))} required maxLength={60} />
+                </div>
+              </section>
+              <section style={{ marginTop: 20 }}>
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Activité et lieu de résidence</h3>
                 <div className="orange-preview-grid">
                   <ChampChoix
@@ -408,6 +440,7 @@ export default function OrangePreview() {
                   />
                   <ChampTexte label="Ville" value={accidents.ville} onChange={(ville) => setAccidents((ancien) => ({ ...ancien, ville }))} required maxLength={120} />
                   <ChampTexte label="Commune" value={accidents.commune} onChange={(commune) => setAccidents((ancien) => ({ ...ancien, commune }))} required maxLength={120} />
+                  <ChampTexte label="Adresse" value={accidents.adresse} onChange={(adresse) => setAccidents((ancien) => ({ ...ancien, adresse }))} required maxLength={200} />
                   <ChampTexte label="Nom du bénéficiaire" value={accidents.beneficiaireNom} onChange={(beneficiaireNom) => setAccidents((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
                   <ChampTexte label="Téléphone du bénéficiaire" type="tel" value={accidents.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setAccidents((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
                 </div>
@@ -416,6 +449,7 @@ export default function OrangePreview() {
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Pièce d’identité et signature</h3>
                 <div className="orange-preview-grid orange-preview-media-grid">
                   <PhotoCapture label="Photo de la pièce d’identité" value={photoCni} onChange={setPhotoCni} required />
+                  <PhotoCapture label="Selfie (photo de la carte de prise en charge)" value={photoSelfie} onChange={setPhotoSelfie} required />
                   <SignaturePad label="Signature du souscripteur" />
                 </div>
               </section>

@@ -12,6 +12,7 @@ import ListeFactures from "./ListeFactures";
 const TYPES_AVEC_CARTE = [
   "incendie",
   "accident",
+  "orange_accidents_frais_medicaux",
   "relaxaccidents_fraismedicaux",
   "relaxaccidents_fraismedicaux_livreurs",
   "relaxmoto",

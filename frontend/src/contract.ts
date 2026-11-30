@@ -469,7 +469,12 @@ export function genererContratDepuisDonnees(c: DonneesContrat): void {
     }, c.id);
     return;
   }
-  if (c.type === "relaxaccidents_fraismedicaux" || c.type === "relaxaccidents_fraismedicaux_livreurs") {
+  // Les produits Orange reprennent ces gabarits ; le serveur les distingue en relisant la souscription.
+  if (
+    c.type === "relaxaccidents_fraismedicaux" ||
+    c.type === "relaxaccidents_fraismedicaux_livreurs" ||
+    c.type === "orange_accidents_frais_medicaux"
+  ) {
     genererContratRelaxAccidentsFraisMedicaux({
       numeroPolice: c.numeroPolice,
       partenaire: c.partenaire,
@@ -536,7 +541,7 @@ export function genererContratDepuisDonnees(c: DonneesContrat): void {
     genererContratAssuranceSante(c.numeroPolice, c.id);
     return;
   }
-  if (c.type === "securhome") {
+  if (c.type === "securhome" || c.type === "orange_incendie_habitation") {
     genererContratSecurhomeIncendie({
       numeroPolice: c.numeroPolice,
       partenaire: c.partenaire,

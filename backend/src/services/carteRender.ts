@@ -41,7 +41,11 @@ export function garantieAffichee(
 ): { label: string; montant: number } {
   if (produitCode === "relaxmoto") return { label: "FMP", montant: GARANTIES_RELAX_MOTO_AUTO.relaxmoto.fraisMedicaux };
   if (produitCode === "relaxauto") return { label: "FMP", montant: GARANTIES_RELAX_MOTO_AUTO.relaxauto.fraisMedicaux };
-  if (produitCode === "relaxaccidents_fraismedicaux" || produitCode === "relaxaccidents_fraismedicaux_livreurs")
+  if (
+    produitCode === "relaxaccidents_fraismedicaux" ||
+    produitCode === "relaxaccidents_fraismedicaux_livreurs" ||
+    produitCode === "orange_accidents_frais_medicaux"
+  )
     return { label: "FMP", montant: capitalGaranti };
   if (produitCode === "relaxaccidents") {
     const classe = classeValide((donneesSpecifiques as { classe?: unknown } | null)?.classe);

@@ -28,6 +28,7 @@ import ListeFactures from "../../components/ListeFactures";
 const TYPES_AVEC_CARTE = [
   "incendie",
   "accident",
+  "orange_accidents_frais_medicaux",
   "relaxaccidents_fraismedicaux",
   "relaxaccidents_fraismedicaux_livreurs",
   "relaxmoto",
@@ -41,7 +42,8 @@ type TypeCarte =
   | "relaxauto"
   | "relaxaccidents_fraismedicaux"
   | "relaxaccidents_fraismedicaux_livreurs"
-  | "relaxaccidents";
+  | "relaxaccidents"
+  | "orange_accidents_frais_medicaux";
 
 interface CatalogueEntry {
   sousBranche: SousBrancheAssurance;

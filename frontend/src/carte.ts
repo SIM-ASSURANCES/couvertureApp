@@ -20,6 +20,8 @@ const sanitizeFilename = (s: string) => s.replace(/[^a-zA-Z0-9-_]+/g, "-");
  * client, le jeton de session suffit et est transmis automatiquement.
  */
 export async function telechargerCarte(type: TypeCarte, souscriptionId: string, paiementId?: string) {
+  // L'Accidents Orange partage la carte des RelaxAccidents Frais Médicaux (le serveur relit la souscription).
+  if (type === "orange_accidents_frais_medicaux") type = "relaxaccidents_fraismedicaux";
   const token = localStorage.getItem("sim_token") || localStorage.getItem("sim_client_token");
   const res = await fetch(`${API_BASE}/cartes/png`, {
     method: "POST",
