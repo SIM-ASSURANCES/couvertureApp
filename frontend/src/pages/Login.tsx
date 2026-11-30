@@ -51,6 +51,8 @@ export default function Login() {
 
         <div style={{ position: "relative", zIndex: 1 }}>
           <h1 style={{ color: "#fff", fontSize: 42, fontWeight: 800, lineHeight: 1.2, margin: 0, marginBottom: 20 }}>
+            Espace<br />
+            <span style={{ color: "#51aee2" }}>Admin</span><br />
             {NOM_APPLICATION}
           </h1>
           <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 15, lineHeight: 1.6, maxWidth: 360, margin: 0 }}>
