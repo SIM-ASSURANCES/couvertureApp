@@ -7,7 +7,7 @@ export default function Confidentialite() {
   return (
     <PageLegale titre="Politique de confidentialité">
       <p>
-        Dernière mise à jour : 30 novembre 2026. Cette politique s'applique à l'application mobile « SIM Assurances » et au site de
+        Dernière mise à jour : 30 novembre 2026. Cette politique s'applique à l'application mobile « SIMHORIZON » et au site de
         souscription et d'espace client de {NOM_SOCIETE} ({CONTACT_ADRESSE}), responsable du traitement de vos données.
       </p>
 

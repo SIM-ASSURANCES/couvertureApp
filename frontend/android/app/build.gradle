@@ -11,10 +11,10 @@ if (hasKeystore) {
 }
 
 android {
-    namespace = "com.simassurances.client"
+    namespace = "com.simhorizon.sya"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.simassurances.client"
+        applicationId "com.simhorizon.sya"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // À incrémenter à CHAQUE APK distribué : Android ne reconnaît une mise à
@@ -43,9 +43,10 @@ android {
         // 22 = 2026-11-20 APK 1.21, signature obligatoire (Accidents & Dommages), Orange Money comme moyen de paiement,
         // 23 = 2026-11-20 APK 1.22, Orange Money aussi pour les renouvellements de l'espace client,
         // 24 = 2026-11-29 1.23, premier AAB destiné au Play Store,
-        // 25 = 2026-11-30 1.24, politique de confidentialité et suppression de compte.
-        versionCode 25
-        versionName "1.24"
+        // 25 = 2026-11-30 1.24, politique de confidentialité et suppression de compte,
+        // 26 = 2026-11-30 1.25, identifiant d'application com.simhorizon.sya.
+        versionCode 26
+        versionName "1.25"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

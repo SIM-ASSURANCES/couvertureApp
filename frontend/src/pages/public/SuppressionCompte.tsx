@@ -16,7 +16,8 @@ export default function SuppressionCompte() {
   return (
     <PageLegale titre="Supprimer mon compte">
       <p>
-        Cette page concerne le compte « espace client » de l'application et du site SIM Assurances, édités par {NOM_SOCIETE}.
+        Cette page concerne le compte « espace client » de l'application mobile « SIMHORIZON » et du site SIM Assurances, édités par{" "}
+        {NOM_SOCIETE}.
       </p>
 
       <Section titre="Comment faire la demande">

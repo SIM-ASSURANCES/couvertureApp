@@ -1,4 +1,4 @@
-package com.simassurances.client;
+package com.simhorizon.sya;
 
 import com.getcapacitor.BridgeActivity;
 

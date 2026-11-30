@@ -1,12 +1,12 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// POC — appId provisoire (à figer avant publication Play Store, il ne peut
-// plus changer après la première publication). webDir pointe sur le build
-// mobile isolé (voir vite.config.mobile.ts / AppMobile.tsx), pas le site web
-// complet.
+// appId = identifiant Play Store : ne plus le changer après la première
+// publication. Doit rester égal à applicationId (android/app/build.gradle).
+// webDir pointe sur le build mobile isolé (voir vite.config.mobile.ts /
+// AppMobile.tsx), pas le site web complet.
 const config: CapacitorConfig = {
-  appId: "com.simassurances.client",
-  appName: "SIM Assurances",
+  appId: "com.simhorizon.sya",
+  appName: "SIMHORIZON",
   webDir: "dist-mobile",
 };
 
