@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth";
-import LogoApplication from "../components/LogoApplication";
-import { NOM_APPLICATION } from "../marque";
+import { useAuth } from "../auth";import { NOM_APPLICATION } from "../marque";
 
 export default function Login() {
   const { login } = useAuth();
@@ -48,14 +46,12 @@ export default function Login() {
         </svg>
 
         <div style={{ position: "relative", zIndex: 1 }}>
-          <LogoApplication hauteur={64} />
+          <img src="/logo_sim.webp" alt="SIM Assurances" style={{ height: 64, objectFit: "contain" }} />
         </div>
 
         <div style={{ position: "relative", zIndex: 1 }}>
           <h1 style={{ color: "#fff", fontSize: 42, fontWeight: 800, lineHeight: 1.2, margin: 0, marginBottom: 20 }}>
-            Gestion des<br />
-            <span style={{ color: "#51aee2" }}>Souscriptions</span><br />
-            par QR Code
+            {NOM_APPLICATION}
           </h1>
           <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 15, lineHeight: 1.6, maxWidth: 360, margin: 0 }}>
             Plateforme de micro-assurance Incendie &amp; Accident
