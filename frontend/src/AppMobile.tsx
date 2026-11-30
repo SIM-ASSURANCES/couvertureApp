@@ -40,6 +40,8 @@ const Souscription = lazy(() => import("./pages/public/Souscription"));
 const SouscriptionComplement = lazy(() => import("./pages/public/SouscriptionComplement"));
 const ClientLogin = lazy(() => import("./pages/client/Login"));
 const ClientDashboard = lazy(() => import("./pages/client/Dashboard"));
+const Confidentialite = lazy(() => import("./pages/public/Confidentialite"));
+const SuppressionCompte = lazy(() => import("./pages/public/SuppressionCompte"));
 
 export default function AppMobile() {
   useBoutonRetourAndroid();
@@ -54,6 +56,9 @@ export default function AppMobile() {
           <Route path="/souscription/:token" element={<Souscription />} />
           <Route path="/s/:produit/complement/:token" element={<SouscriptionComplement />} />
           <Route path="/s/:produit/:token" element={<Souscription />} />
+
+          <Route path="/confidentialite" element={<Confidentialite />} />
+          <Route path="/suppression-compte" element={<SuppressionCompte />} />
 
           <Route path="/client/connexion" element={<ClientLogin />} />
           <Route path="/client" element={<ClientDashboard />} />

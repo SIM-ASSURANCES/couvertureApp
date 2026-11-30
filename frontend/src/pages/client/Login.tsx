@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { clientLogin } from "../../clientAuth";
 import { PhoneInput } from "../../components/ui";
+import LiensLegaux from "../../components/LiensLegaux";
 
 const PHONE_PREFIX = "+225";
 
@@ -95,6 +96,7 @@ export default function ClientLogin() {
           >
             {chargement ? "Connexion…" : "Se connecter"}
           </button>
+          <LiensLegaux />
         </form>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import LiensLegaux from "../../components/LiensLegaux";
 
 // Token du QR "unique" du partenaire virtuel "Souscription directe" (voir
 // backend/src/seed.ts::seedPartenaireSouscriptionDirecte) — permet de
@@ -69,6 +70,7 @@ export default function Home() {
           <div style={{ fontSize: 12, color: "#5b6b80", textAlign: "center", marginTop: 4 }}>
             Déjà client ? Connectez-vous pour renouveler ou souscrire à un autre produit.
           </div>
+          <LiensLegaux />
         </div>
       </div>
     </div>

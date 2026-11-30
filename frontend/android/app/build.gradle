@@ -41,9 +41,11 @@ android {
         // 21 = 2026-11-19 APK 1.20, client reconnu par son identité pour un 2e produit ; SecurHome/SecurHome+ :
         //      références CIE/SODECI, lieu d'habitation, photo de la facture ; SecurMoto : plaque, carte grise),
         // 22 = 2026-11-20 APK 1.21, signature obligatoire (Accidents & Dommages), Orange Money comme moyen de paiement,
-        // 23 = 2026-11-20 APK 1.22, Orange Money aussi pour les renouvellements de l'espace client.
-        versionCode 23
-        versionName "1.22"
+        // 23 = 2026-11-20 APK 1.22, Orange Money aussi pour les renouvellements de l'espace client,
+        // 24 = 2026-11-29 1.23, premier AAB destiné au Play Store,
+        // 25 = 2026-11-30 1.24, politique de confidentialité et suppression de compte.
+        versionCode 25
+        versionName "1.24"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

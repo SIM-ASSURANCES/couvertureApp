@@ -7,6 +7,7 @@ import PhotoCapture from "../../components/PhotoCapture";
 import { telechargerCarte } from "../../carte";
 import ReseauSoins from "../../components/ReseauSoins";
 import ListeFactures from "../../components/ListeFactures";
+import LiensLegaux from "../../components/LiensLegaux";
 import { GARANTIES_RELAX_MOTO_AUTO } from "../../garantiesRelaxMotoAuto";
 import { garantiesRelaxAccidentsGenerale, INDEMNITE_JOURNALIERE_RELAXACCIDENTS_GENERALE, type Classe } from "../../relaxAccidentsGenerale";
 import { genererContratDepuisDonnees, type DonneesContrat } from "../../contract";
@@ -889,6 +890,7 @@ export default function ClientDashboard() {
         )}
           </>
         )}
+        <LiensLegaux />
       </div>
       {toast && (
         // zIndex au-dessus de la fenêtre de renouvellement (60) : une erreur de paiement s'y affiche aussi.

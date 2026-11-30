@@ -17,6 +17,10 @@ const Souscription = lazy(() => import("./pages/public/Souscription"));
 const SouscriptionComplement = lazy(() => import("./pages/public/SouscriptionComplement"));
 const SimulationImfPublique = lazy(() => import("./pages/public/SimulationImf"));
 const Devis = lazy(() => import("./pages/public/Devis"));
+// Pages légales exigées par le Play Store : leurs URL sont déclarées dans la
+// Play Console, ne pas les renommer.
+const Confidentialite = lazy(() => import("./pages/public/Confidentialite"));
+const SuppressionCompte = lazy(() => import("./pages/public/SuppressionCompte"));
 // Assurances Santé : dépôt des pièces (lien SMS de validation) puis paiement.
 const SantePieces = lazy(() => import("./pages/public/SantePieces"));
 const ClientLogin = lazy(() => import("./pages/client/Login"));
@@ -206,6 +210,9 @@ export default function App() {
             <Route path="/devis/:token/retour" element={<Devis />} />
             <Route path="/devis/:token" element={<Devis />} />
             <Route path="/imf/:token" element={<SimulationImfPublique />} />
+
+            <Route path="/confidentialite" element={<Confidentialite />} />
+            <Route path="/suppression-compte" element={<SuppressionCompte />} />
 
             <Route path="/client/connexion" element={<ClientLogin />} />
             <Route path="/client" element={<ClientDashboard />} />
