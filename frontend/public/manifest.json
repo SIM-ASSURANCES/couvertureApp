@@ -1,7 +1,7 @@
 {
-  "name": "SIM Assurances",
-  "short_name": "SIM Assurances",
-  "description": "Souscription et espace client SIM Assurances (Accidents & Dommages)",
+  "name": "SIMHORIZON",
+  "short_name": "SIMHORIZON",
+  "description": "SIMHORIZON : souscription et espace client SIM Assurances (Accidents & Dommages)",
   "start_url": "/client/connexion",
   "scope": "/",
   "display": "standalone",

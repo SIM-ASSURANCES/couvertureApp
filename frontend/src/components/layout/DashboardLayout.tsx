@@ -4,6 +4,7 @@ import { ChevronsLeft, ChevronsRight, ChevronDown, LogOut, Menu } from "lucide-r
 import { isNavBranch, type AdminNavEntry, type NavGroup } from "./nav";
 import { useAuth } from "../../auth";
 import { pageConnexion } from "../../api";
+import { NOM_APPLICATION } from "../../marque";
 import NotificationsBell from "../NotificationsBell";
 
 interface Props {
@@ -107,7 +108,10 @@ export default function DashboardLayout({
           {collapsed ? (
             <img src="/favicon.png" alt="SIM" className="brand-favicon" />
           ) : (
-            <img src="/logo_sim.webp" alt="SIM Assurances" className="brand-logo-full" />
+            <>
+              <img src="/logo_sim.webp" alt="SIM Assurances" className="brand-logo-full" />
+              <span className="brand-nom">{NOM_APPLICATION}</span>
+            </>
           )}
         </div>
 

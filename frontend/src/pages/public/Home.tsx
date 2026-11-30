@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import LiensLegaux from "../../components/LiensLegaux";
+import LogoApplication from "../../components/LogoApplication";
 
 // Token du QR "unique" du partenaire virtuel "Souscription directe" (voir
 // backend/src/seed.ts::seedPartenaireSouscriptionDirecte) — permet de
@@ -30,7 +31,9 @@ export default function Home() {
     >
       <div style={{ width: "100%", maxWidth: 420, background: "#fff", borderRadius: 20, overflow: "hidden", boxShadow: "0 24px 64px rgba(0,0,0,0.25)" }}>
         <div style={{ background: "linear-gradient(135deg, #004b9c 0%, #16215e 100%)", padding: "28px 32px 24px", color: "#fff" }}>
-          <img src="/logo_sim.webp" alt="SIM Assurances" style={{ height: 48, marginBottom: 16, display: "block" }} />
+          <div style={{ marginBottom: 16 }}>
+            <LogoApplication hauteur={48} />
+          </div>
           <div style={{ fontSize: 18, fontWeight: 800 }}>Bienvenue</div>
           <div style={{ fontSize: 13, opacity: 0.8, marginTop: 4 }}>Assurances Accidents &amp; Dommages</div>
         </div>

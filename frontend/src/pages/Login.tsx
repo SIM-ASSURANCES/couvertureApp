@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import LogoApplication from "../components/LogoApplication";
+import { NOM_APPLICATION } from "../marque";
 
 export default function Login() {
   const { login } = useAuth();
@@ -46,7 +48,7 @@ export default function Login() {
         </svg>
 
         <div style={{ position: "relative", zIndex: 1 }}>
-          <img src="/logo_sim.webp" alt="SIM Assurances" style={{ height: 64, objectFit: "contain" }} />
+          <LogoApplication hauteur={64} />
         </div>
 
         <div style={{ position: "relative", zIndex: 1 }}>
@@ -185,7 +187,7 @@ export default function Login() {
           </div>
 
           <p style={{ textAlign: "center", color: "#9ca3af", fontSize: 12, marginTop: 20 }}>
-            QRApp v1.0 — SIM Assurances CI
+            {NOM_APPLICATION} v1.0 — SIM Assurances CI
           </p>
         </div>
       </div>
