@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../../auth";
-import LogoApplication from "../../components/LogoApplication";
-import { NOM_APPLICATION } from "../../marque";
+import { useAuth } from "../../auth";import { NOM_APPLICATION } from "../../marque";
 
 export default function PartenaireLogin() {
   const { login } = useAuth();
@@ -56,7 +54,7 @@ export default function PartenaireLogin() {
         </svg>
 
         <div style={{ position: "relative", zIndex: 1 }}>
-          <LogoApplication hauteur={64} />
+          <img src="/logo_sim.webp" alt="SIM Assurances" style={{ height: 64, objectFit: "contain" }} />
         </div>
 
         <div style={{ position: "relative", zIndex: 1 }}>
