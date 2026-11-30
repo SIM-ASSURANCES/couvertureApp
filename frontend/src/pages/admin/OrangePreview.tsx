@@ -167,8 +167,7 @@ export default function OrangePreview() {
     formule: "",
     typeConstruction: "",
     numeroPieceIdentite: "",
-    referenceCie: "",
-    referenceSodeci: "",
+    referenceFacture: "",
     nombrePieces: "",
     ville: "",
     commune: "",
@@ -185,8 +184,7 @@ export default function OrangePreview() {
   });
   const [photoCni, setPhotoCni] = useState<string | null>(null);
   const [photoSelfie, setPhotoSelfie] = useState<string | null>(null);
-  const [photoCie, setPhotoCie] = useState<string | null>(null);
-  const [photoSodeci, setPhotoSodeci] = useState<string | null>(null);
+  const [photoFacture, setPhotoFacture] = useState<string | null>(null);
 
   const produit = PRODUITS.find((item) => item.code === selectedCode) ?? PRODUITS[0];
   const formulesProduit =
@@ -480,17 +478,11 @@ export default function OrangePreview() {
                 </div>
               </section>
               <section style={{ marginTop: 20 }}>
-                <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Factures CIE et SODECI</h3>
-                <p className="muted" style={{ fontSize: 12 }}>Les deux sont demandées : pour chacune, la référence ou une photo.</p>
+                <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Facture CIE/SODECI</h3>
+                <p className="muted" style={{ fontSize: 12 }}>Saisissez la référence ou prenez la facture en photo.</p>
                 <div className="orange-preview-grid orange-preview-media-grid">
-                  <div>
-                    <ChampTexte label="Référence facture CIE" value={incendie.referenceCie} onChange={(referenceCie) => setIncendie((ancien) => ({ ...ancien, referenceCie }))} maxLength={120} />
-                    <PhotoCapture label="Photo facture CIE (facultative si référence saisie)" value={photoCie} onChange={setPhotoCie} />
-                  </div>
-                  <div>
-                    <ChampTexte label="Référence facture SODECI" value={incendie.referenceSodeci} onChange={(referenceSodeci) => setIncendie((ancien) => ({ ...ancien, referenceSodeci }))} maxLength={120} />
-                    <PhotoCapture label="Photo facture SODECI (facultative si référence saisie)" value={photoSodeci} onChange={setPhotoSodeci} />
-                  </div>
+                  <ChampTexte label="Référence CIE/SODECI" value={incendie.referenceFacture} onChange={(referenceFacture) => setIncendie((ancien) => ({ ...ancien, referenceFacture }))} maxLength={120} />
+                  <PhotoCapture label="Photo facture CIE/SODECI (facultative si référence saisie)" value={photoFacture} onChange={setPhotoFacture} />
                   <SignaturePad label="Signature du souscripteur" />
                 </div>
               </section>

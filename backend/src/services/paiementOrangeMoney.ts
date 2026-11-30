@@ -8,6 +8,7 @@ import { prisma } from "../db.js";
 import { confirmerEcheance } from "./paiementWave.js";
 import { confirmerAccident } from "./accident.js";
 import { emettreWebhook } from "./partnerWebhook.js";
+import { liensDocuments } from "./partnerOrangeProducts.js";
 import {
   initierPaiementOrangeMoney,
   interpreterStatutOrangeMoney,
@@ -137,10 +138,7 @@ export async function appliquerStatutOrangeMoney(
         await emettreWebhook(souscription.apiKeyId, "contrat.disponible", {
           souscriptionId: souscription.id,
           numeroPolice: souscription.numeroPolice,
-          carteUrl: `/api/partner/v1/souscriptions/${souscription.id}/carte.png`,
-          contratUrl: `/api/partner/v1/souscriptions/${souscription.id}/contrat.pdf`,
-          factureUrl: `/api/partner/v1/souscriptions/${souscription.id}/facture.pdf`,
-          facturesUrl: `/api/partner/v1/souscriptions/${souscription.id}/factures`,
+          ...liensDocuments(souscription.id, souscription.produit.code),
         }).catch((e) => console.error("[partnerWebhook] contrat.disponible Orange Money", e));
       }
     }

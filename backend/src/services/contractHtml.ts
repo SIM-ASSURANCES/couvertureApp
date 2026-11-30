@@ -1048,7 +1048,7 @@ export async function renderContratSecurhomeIncendie(c: ContratSecurhomeIncendie
         ? `<tr><td class="k">Type de construction</td><td>${val(c.typeConstruction)}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>`
         : `<tr><td class="k">Statut</td><td>${c.statutOccupation === "locataire" ? "Locataire" : "Propriétaire"}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>`
     }
-    ${c.referenceCIE ? `<tr><td class="k">Référence CIE</td><td colspan="3">${val(c.referenceCIE)}</td></tr>` : ""}
+    ${c.referenceCIE ? `<tr><td class="k">${c.orange ? "Référence CIE/SODECI" : "Référence CIE"}</td><td colspan="3">${val(c.referenceCIE)}</td></tr>` : ""}
     ${ligneLogement(c)}
   </table>
 

@@ -779,8 +779,10 @@ async function chargerDonneesVerifieesServeur(
     statutOccupation: d.statutOccupation,
     orange: s.produit.code === "orange_incendie_habitation",
     typeConstruction: d.typeConstruction,
-    referenceCIE: d.refFacture,
-    referenceSODECI: d.refSodeci,
+    // Orange : une seule référence « CIE/SODECI » (les ventes d'avant la fusion en avaient deux, réunies ici).
+    ...(s.produit.code === "orange_incendie_habitation"
+      ? { referenceCIE: [d.refFacture, d.refSodeci].filter(Boolean).join(" / ") || null, referenceSODECI: null }
+      : { referenceCIE: d.refFacture, referenceSODECI: d.refSodeci }),
     // Contient déjà ville, commune et quartier pour le produit Orange.
     lieuHabitation: d.lieuHabitation,
     montant: d.montant,

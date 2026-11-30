@@ -1234,6 +1234,17 @@ async function resoudreReferenceDjogana(
   return { montant: p.montant, telephone: p.souscription.telephone };
 }
 
+const MESSAGE_RESERVE_ORANGE_MONEY = "Ce contrat se paie uniquement par Orange Money.";
+
+/** Les produits de la clé API Orange (`apiOnly`) ne se paient jamais par Peya pay. */
+async function echeanceReserveeAOrangeMoney(paiementId: string): Promise<boolean> {
+  const p = await prisma.paiement.findFirst({
+    where: { id: paiementId, souscription: { produit: { apiOnly: true } } },
+    select: { id: true },
+  });
+  return p !== null;
+}
+
 /** Étape 1 : vérifie que le téléphone a un compte Djogana puis envoie l'OTP. */
 publicRouter.post(
   "/paiement-djogana/otp",
@@ -1243,6 +1254,9 @@ publicRouter.post(
     if (!ref) return res.status(404).json({ error: "Paiement introuvable" });
     if (numeroLocal(ref.telephone) !== numeroLocal(data.telephone)) {
       return res.status(400).json({ error: "Numéro de téléphone incohérent avec la souscription" });
+    }
+    if (data.type === "echeance" && (await echeanceReserveeAOrangeMoney(data.id))) {
+      return res.status(400).json({ error: MESSAGE_RESERVE_ORANGE_MONEY });
     }
 
     // Les appels à l'API Djogana ne doivent jamais remonter comme une 500
@@ -1318,6 +1332,10 @@ publicRouter.post(
       return res.status(400).json({ error: "Numéro de téléphone incohérent avec la souscription" });
     }
     if (p.statut === "paye") return res.json({ statut: "paye" }); // déjà confirmé (idempotence)
+    // Vérifié lui aussi AVANT tout débit Peya pay.
+    if (await echeanceReserveeAOrangeMoney(p.id)) {
+      return res.status(400).json({ error: MESSAGE_RESERVE_ORANGE_MONEY });
+    }
 
     const otp = await validerOtpDjogana(data.telephone, data.otp);
     if (!otp.valide) return res.status(400).json({ error: otp.message });

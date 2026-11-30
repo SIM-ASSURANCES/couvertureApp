@@ -33,6 +33,7 @@ import {
   CODES_PRODUITS_API_ORANGE,
   dureeAccidentsOrangeMois,
   estProduitOrange,
+  liensDocuments,
   garantiesVoyageOrangePourPrime,
   PRODUITS_API_ORANGE,
 } from "../services/partnerOrangeProducts.js";
@@ -132,12 +133,6 @@ const dataUrlImage = z
   .string()
   .max(2_000_000)
   .regex(/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/]+=*$/, "Image invalide");
-
-/** Liens (relatifs à l'hôte) des documents d'une souscription confirmée : carte, contrat, dernière facture. */
-function liensDocuments(souscriptionId: string) {
-  const base = `/api/partner/v1/souscriptions/${souscriptionId}`;
-  return { carteUrl: `${base}/carte.png`, contratUrl: `${base}/contrat.pdf`, factureUrl: `${base}/facture.pdf`, facturesUrl: `${base}/factures` };
-}
 
 /** Traduit un échec de résolution produit en réponse HTTP normalisée. */
 function erreurResolution(res: Response, raison: Exclude<ResolutionProduit, { ok: true }>["raison"]): Response {
@@ -426,22 +421,36 @@ const formulaireAccidentsOrangeSchema = z.object({
   signature: dataUrlImage,
 });
 
-const formulaireIncendieOrangeSchema = z.object({
-  typeConstruction: z.enum(["bois", "dur", "toit_paille", "banco"]),
-  numeroPieceIdentite: z.string().trim().min(1).max(60),
-  referenceFactureCie: z.string().trim().max(120).optional(),
-  referenceFactureSodeci: z.string().trim().max(120).optional(),
-  factureCieUrl: dataUrlImage.optional(),
-  factureSodeciUrl: dataUrlImage.optional(),
-  nombrePieces: z.number().int().min(1).max(100),
-  ville: z.string().trim().min(1).max(120),
-  commune: z.string().trim().min(1).max(120),
-  quartier: z.string().trim().min(1).max(120),
-  signature: dataUrlImage,
-}).refine(
-  (d) => (!!d.referenceFactureCie || !!d.factureCieUrl) && (!!d.referenceFactureSodeci || !!d.factureSodeciUrl),
-  { message: "Fournissez une référence ou une photo pour les factures CIE et SODECI.", path: ["factureCieUrl"] }
-);
+const formulaireIncendieOrangeSchema = z
+  .object({
+    typeConstruction: z.enum(["bois", "dur", "toit_paille", "banco"]),
+    numeroPieceIdentite: z.string().trim().min(1).max(60),
+    // Une seule facture, CIE ou SODECI : sa référence ou sa photo.
+    referenceFactureCieSodeci: z.string().trim().max(120).optional(),
+    factureCieSodeciUrl: dataUrlImage.optional(),
+    // Anciens champs séparés (avant le 2026-11-30), encore acceptés pour ne pas casser une intégration.
+    referenceFactureCie: z.string().trim().max(120).optional(),
+    referenceFactureSodeci: z.string().trim().max(120).optional(),
+    factureCieUrl: dataUrlImage.optional(),
+    factureSodeciUrl: dataUrlImage.optional(),
+    nombrePieces: z.number().int().min(1).max(100),
+    ville: z.string().trim().min(1).max(120),
+    commune: z.string().trim().min(1).max(120),
+    quartier: z.string().trim().min(1).max(120),
+    signature: dataUrlImage,
+  })
+  .transform((d) => ({
+    ...d,
+    reference:
+      d.referenceFactureCieSodeci || [d.referenceFactureCie, d.referenceFactureSodeci].filter(Boolean).join(" / ") || null,
+    photos: (d.factureCieSodeciUrl ? [d.factureCieSodeciUrl] : [d.factureCieUrl, d.factureSodeciUrl]).filter(
+      (url): url is string => !!url
+    ),
+  }))
+  .refine((d) => !!d.reference || d.photos.length > 0, {
+    message: "Fournissez la référence ou la photo de la facture CIE/SODECI.",
+    path: ["referenceFactureCieSodeci"],
+  });
 
 const formulaireVoyageOrangeSchema = z.object({
   compagnie: z.string().trim().min(1).max(120),
@@ -571,16 +580,10 @@ async function souscrireProduitOrange(
       commune: parsed.data.commune,
       quartier: parsed.data.quartier,
       lieuHabitation: `${parsed.data.ville}, ${parsed.data.commune}, ${parsed.data.quartier}`,
-      refFacture: parsed.data.referenceFactureCie ?? null,
-      refSodeci: parsed.data.referenceFactureSodeci ?? null,
-      factureCieUrl: parsed.data.factureCieUrl ?? null,
-      factureSodeciUrl: parsed.data.factureSodeciUrl ?? null,
+      refFacture: parsed.data.reference,
       signature: parsed.data.signature,
     };
-    documents = [
-      ...(parsed.data.factureCieUrl ? [{ type: TypeDocument.Facture, url: parsed.data.factureCieUrl }] : []),
-      ...(parsed.data.factureSodeciUrl ? [{ type: TypeDocument.Facture, url: parsed.data.factureSodeciUrl }] : []),
-    ];
+    documents = parsed.data.photos.map((url) => ({ type: TypeDocument.Facture, url }));
     data.prospect.numeroPieceIdentite = parsed.data.numeroPieceIdentite;
   } else if (produit.code === PRODUITS_API_ORANGE.VOYAGE) {
     const parsed = formulaireVoyageOrangeSchema.safeParse(formulaire);
@@ -1205,6 +1208,8 @@ partnerApiRouter.post(
         id: req.params.id,
         partenaireId: req.partner!.partenaireId,
         canalVente: "api",
+        // Une clé standard ne doit pas pouvoir encaisser une vente Orange (Orange Money seulement).
+        produit: filtreProduitsDuCanal(req.partner!.canal),
       },
       include: { paiements: true, produit: { select: { code: true } } },
     });
@@ -1280,7 +1285,7 @@ partnerApiRouter.post(
       await emettreWebhook(apiKeyId, "contrat.disponible", {
         souscriptionId: s.id,
         numeroPolice: apres.numeroPolice,
-        ...liensDocuments(s.id),
+        ...liensDocuments(s.id, s.produit.code),
       }).catch((e) => console.error("[partnerWebhook] contrat.disponible", e));
     }
 
@@ -1291,7 +1296,7 @@ partnerApiRouter.post(
       dateDebut: apres.dateDebut,
       dateFin: apres.dateFin,
       montantAReverser: apres.montantAReverser,
-      documents: apres.waveStatut === "confirme" ? liensDocuments(s.id) : null,
+      documents: apres.waveStatut === "confirme" ? liensDocuments(s.id, s.produit.code) : null,
     });
   })
 );
@@ -1602,7 +1607,7 @@ partnerApiRouter.post(
         await emettreWebhook(apiKeyId, "contrat.disponible", {
           souscriptionId: s.id,
           numeroPolice: apresS.numeroPolice,
-          ...liensDocuments(s.id),
+          ...liensDocuments(s.id, s.produit.code),
         }).catch((e) => console.error("[partnerWebhook] contrat.disponible", e));
       }
     }
@@ -1620,7 +1625,7 @@ partnerApiRouter.post(
       numeroPolice: finalS.numeroPolice,
       dateFin: finalS.dateFin,
       numeroFacture: finalP.numeroFacture,
-      documents: finalP.statut === "paye" ? liensDocuments(s.id) : null,
+      documents: finalP.statut === "paye" ? liensDocuments(s.id, s.produit.code) : null,
     });
   })
 );
@@ -1774,7 +1779,7 @@ partnerApiRouter.get(
       garanties: s.donneesSpecifiques ?? null,
       documents: s.documents.map((d) => ({ type: d.type, depuisLe: d.createdAt })),
       // Carte, contrat et facture à télécharger — seulement une fois la souscription confirmée.
-      telechargements: s.waveStatut === "confirme" ? liensDocuments(s.id) : null,
+      telechargements: s.waveStatut === "confirme" ? liensDocuments(s.id, s.produit.code) : null,
     });
   })
 );

@@ -11,6 +11,22 @@ export function estProduitOrange(code: string): boolean {
   return (CODES_PRODUITS_API_ORANGE as string[]).includes(code);
 }
 
+/** Seul l'Accidents Orange a une carte de prise en charge ; Incendie et Voyage n'en ont pas. */
+export function produitSansCarte(code: string): boolean {
+  return code === PRODUITS_API_ORANGE.INCENDIE || code === PRODUITS_API_ORANGE.VOYAGE;
+}
+
+/** Documents d'une souscription confirmée tels qu'annoncés au partenaire (liens relatifs à l'hôte). */
+export function liensDocuments(souscriptionId: string, codeProduit: string) {
+  const base = `/api/partner/v1/souscriptions/${souscriptionId}`;
+  return {
+    ...(produitSansCarte(codeProduit) ? {} : { carteUrl: `${base}/carte.png` }),
+    contratUrl: `${base}/contrat.pdf`,
+    factureUrl: `${base}/facture.pdf`,
+    facturesUrl: `${base}/factures`,
+  };
+}
+
 export const GARANTIES_VOYAGE_ORANGE = {
   fraisMedicaux: [50_000, 100_000, 150_000, 250_000],
   decesAccidentelIpt: [100_000, 250_000, 500_000, 1_000_000],

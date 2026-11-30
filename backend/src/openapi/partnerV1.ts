@@ -328,12 +328,12 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     properties: { nom: { type: "string" }, telephone: { type: "string" } },
                   },
                   formulaire: {
-                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.civilite, prospect.sexe, prospect.dateNaissance, prospect.numeroPieceIdentite et formulaire.adresse (typePiece facultatif : CNI ou Passeport) pour la carte de prise en charge. Incendie exige une référence ou une photo pour CIE et SODECI.",
+                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.civilite, prospect.sexe, prospect.dateNaissance, prospect.numeroPieceIdentite et formulaire.adresse (typePiece facultatif : CNI ou Passeport) pour la carte de prise en charge. Incendie exige la référence (referenceFactureCieSodeci) ou la photo (factureCieSodeciUrl) d'une facture CIE ou SODECI.",
                     oneOf: [
                       {
                         title: "Accidents Frais Médicaux",
                         type: "object",
-                        required: ["profession", "ville", "commune", "beneficiaire", "signature"],
+                        required: ["profession", "ville", "commune", "adresse", "beneficiaire", "signature"],
                         properties: {
                           profession: { type: "string", enum: ["livreur", "moto_taxi", "autre"] },
                           ville: { type: "string" },
@@ -358,10 +358,8 @@ export const openapiPartnerV1: Record<string, unknown> = {
                           ville: { type: "string" },
                           commune: { type: "string" },
                           quartier: { type: "string" },
-                          referenceFactureCie: { type: "string" },
-                          factureCieUrl: { type: "string", description: "Data URL image." },
-                          referenceFactureSodeci: { type: "string" },
-                          factureSodeciUrl: { type: "string", description: "Data URL image." },
+                          referenceFactureCieSodeci: { type: "string", description: "Référence de la facture CIE ou SODECI. Obligatoire sans factureCieSodeciUrl." },
+                          factureCieSodeciUrl: { type: "string", description: "Photo de la facture CIE ou SODECI (data URL image). Obligatoire sans référence." },
                           signature: { type: "string", description: "Data URL image." },
                         },
                       },
@@ -533,7 +531,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                       type: ["object", "null"],
                       description: "Liens des documents, une fois la souscription confirmée.",
                       properties: {
-                        carteUrl: { type: "string" },
+                        carteUrl: { type: "string", description: "Absent pour orange_incendie_habitation et orange_voyage, qui n'ont pas de carte." },
                         contratUrl: { type: "string" },
                         factureUrl: { type: "string" },
                         facturesUrl: { type: "string" },
