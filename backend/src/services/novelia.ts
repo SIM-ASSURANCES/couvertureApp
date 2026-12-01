@@ -220,12 +220,13 @@ function construireDonneesCarte(
   const pieceDoc = dernierDocument(s.documents, ["CNI", "Permis", "Passeport", "Autres"]);
   const selfieDoc = dernierDocument(s.documents, ["Selfie"]);
 
-  // Accidents Orange (2026-12-01) : civilité et numéro de pièce ne sont pas demandés, NOVELIA reçoit « NA ».
-  // « NA » n'existe que dans cet envoi : en base les deux champs restent vides, pour que les fiches
-  // et les exports ne le présentent pas comme une vraie civilité ou un vrai numéro.
+  // Accidents Orange (2026-12-01) : civilité, numéro de pièce et adresse ne sont pas demandés, NOVELIA
+  // reçoit « NA ». « NA » n'existe que dans cet envoi : en base les champs restent vides, pour que les
+  // fiches, factures et exports ne le présentent pas comme une vraie valeur.
   const defaut = produitCode === "orange_accidents_frais_medicaux" ? "NA" : null;
   const civilite = s.civilite || defaut;
   const noPiece = s.numeroPieceIdentite || defaut;
+  const adresse = s.adresse || defaut;
 
   const manquants: string[] = [];
   if (!civilite) manquants.push("civilite");
@@ -233,7 +234,7 @@ function construireDonneesCarte(
   if (!s.prenom) manquants.push("prenom");
   if (!s.ville) manquants.push("ville");
   if (!s.commune) manquants.push("commune");
-  if (!s.adresse) manquants.push("adresse");
+  if (!adresse) manquants.push("adresse");
   if (!s.sexe) manquants.push("sexe");
   if (!s.telephone) manquants.push("mobile");
   if (!s.dateNaissance) manquants.push("dateNaissance");
@@ -257,7 +258,7 @@ function construireDonneesCarte(
       prenoms: s.prenom!,
       ville: s.ville!,
       commune: s.commune!,
-      adresse: s.adresse!,
+      adresse: adresse!,
       sexe: s.sexe === "masculin" ? "M" : "F",
       mobile: s.telephone,
       email: s.email || "",

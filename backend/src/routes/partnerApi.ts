@@ -413,8 +413,8 @@ const formulaireAccidentsOrangeSchema = z.object({
   profession: z.enum(["livreur", "moto_taxi", "autre"]),
   ville: z.string().trim().min(1).max(120),
   commune: z.string().trim().min(1).max(120),
-  // Adresse exigée par NOVELIA pour la carte de prise en charge.
-  adresse: z.string().trim().min(1).max(200),
+  // Plus demandée (2026-12-01), encore acceptée d'une intégration : voir novelia.ts (« NA »).
+  adresse: z.string().trim().max(200).optional(),
   typePiece: z.enum(["CNI", "Passeport", "Autres"]).default("CNI"),
   beneficiaire: z.object({
     nom: z.string().trim().min(2).max(120),
@@ -557,7 +557,7 @@ async function souscrireProduitOrange(
       ville: parsed.data.ville,
       commune: parsed.data.commune,
       communeQuartier: parsed.data.commune,
-      adresse: parsed.data.adresse,
+      adresse: parsed.data.adresse || undefined,
       signature: parsed.data.signature,
       garantieDeces: { capital: 100_000 },
       beneficiaire: parsed.data.beneficiaire,

@@ -153,7 +153,6 @@ export default function OrangePreview() {
   const [accidents, setAccidents] = useState({
     sexe: "",
     dateNaissance: "",
-    adresse: "",
     typePiece: "",
     profession: "",
     ville: "",
@@ -431,7 +430,6 @@ export default function OrangePreview() {
                   />
                   <ChampTexte label="Ville" value={accidents.ville} onChange={(ville) => setAccidents((ancien) => ({ ...ancien, ville }))} required maxLength={120} />
                   <ChampTexte label="Commune" value={accidents.commune} onChange={(commune) => setAccidents((ancien) => ({ ...ancien, commune }))} required maxLength={120} />
-                  <ChampTexte label="Adresse" value={accidents.adresse} onChange={(adresse) => setAccidents((ancien) => ({ ...ancien, adresse }))} required maxLength={200} />
                   <ChampTexte label="Nom du bénéficiaire" value={accidents.beneficiaireNom} onChange={(beneficiaireNom) => setAccidents((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
                   <ChampTexte label="Téléphone du bénéficiaire" type="tel" value={accidents.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setAccidents((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
                 </div>
