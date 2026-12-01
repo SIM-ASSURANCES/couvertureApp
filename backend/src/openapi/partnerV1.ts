@@ -293,7 +293,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
         tags: ["Souscriptions"],
         summary: "Crée une souscription en attente de confirmation de paiement",
         description:
-          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis.",
+          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis. Pour Orange, `dureeContrat` (catalogue, devis, souscription) est le texte à afficher au client avec les garanties ; Voyage affiche la durée du trajet, la couverture système s'arrêtant 24 h après le départ.",
         parameters: [idempotencyHeader],
         requestBody: {
           required: true,

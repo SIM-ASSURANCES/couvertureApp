@@ -3,6 +3,7 @@ import type { CanalApiPartenaire, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import {
   CODES_PRODUITS_API_ORANGE,
+  dureeContratOrangeAffichee,
   estProduitOrange,
   garantiesVoyageOrangePourPrime,
   PRODUITS_API_ORANGE,
@@ -96,6 +97,8 @@ export type FormuleCatalogue = {
   cycleFacturation: string | null;
   /** Garanties additionnelles propres à la formule (TarifProduit.donneesSpecifiques). */
   garanties: unknown;
+  /** Produits Orange : durée du contrat à afficher au client. */
+  dureeContrat?: string;
 };
 
 export type ProduitCatalogue = {
@@ -218,6 +221,8 @@ export async function catalogueDuPartenaire(
       primeHT: t.primeHT,
       capitalGaranti: t.capitalGaranti,
       cycleFacturation: t.libelleVariante,
+      // Produits Orange : texte à afficher au client avec les garanties.
+      ...(estProduitOrange(p.code) ? { dureeContrat: dureeContratOrangeAffichee(p.code)! } : {}),
       garanties:
         p.code === PRODUITS_API_ORANGE.VOYAGE
           ? garantiesVoyageOrangePourPrime(t.prime, t.donneesSpecifiques)

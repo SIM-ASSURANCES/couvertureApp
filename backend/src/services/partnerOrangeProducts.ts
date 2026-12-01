@@ -55,6 +55,25 @@ export function garantiesVoyageOrangePourPrime(prime: number, donnees: unknown):
   return garanties;
 }
 
+export const DUREE_INCENDIE_ORANGE_MOIS = 2;
+
+/**
+ * Durée du contrat telle qu'affichée au client ; `null` hors produits Orange.
+ * Voyage : l'affichage et le système diffèrent volontairement (2026-12-01) — le client lit « durée du
+ * trajet du voyage », le contrat s'arrête 24 h après le départ (paiementWave.ts). Ne pas les aligner.
+ */
+export function dureeContratOrangeAffichee(code: string, profession?: unknown): string | null {
+  if (code === PRODUITS_API_ORANGE.ACCIDENTS) {
+    // Sans profession (catalogue, avant la saisie) : les deux durées.
+    return profession === undefined
+      ? "2 mois (1 mois pour les livreurs et moto-taxis)"
+      : `${dureeAccidentsOrangeMois(profession)} mois`;
+  }
+  if (code === PRODUITS_API_ORANGE.INCENDIE) return `${DUREE_INCENDIE_ORANGE_MOIS} mois`;
+  if (code === PRODUITS_API_ORANGE.VOYAGE) return "Durée du trajet du voyage";
+  return null;
+}
+
 export function dureeAccidentsOrangeMois(profession: unknown): number {
   return profession === "livreur" || profession === "moto_taxi" ? 1 : 2;
 }

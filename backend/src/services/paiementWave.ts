@@ -6,7 +6,7 @@ import { emettreFacture } from "./facture.js";
 import { DUREE_CONTRAT_SANTE_MOIS, estProduitSante, paiementBloqueParValidation } from "./assurancesSante.js";
 import { cycleDeSouscription, estProduitDommagesAvecPeriodicite } from "./periodiciteDommages.js";
 import { appliquerFormuleRenouvellement } from "./renouvellementFormule.js";
-import { dureeAccidentsOrangeMois, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
+import { dureeAccidentsOrangeMois, DUREE_INCENDIE_ORANGE_MOIS, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 import type { Paiement } from "@prisma/client";
 
 /**
@@ -56,7 +56,7 @@ function dureeFormuleMois(produitCode: string, donneesSpecifiques: unknown): num
   if (produitCode === PRODUITS_API_ORANGE.ACCIDENTS) {
     return dureeAccidentsOrangeMois((donneesSpecifiques as { profession?: unknown } | null)?.profession);
   }
-  if (produitCode === PRODUITS_API_ORANGE.INCENDIE) return 2;
+  if (produitCode === PRODUITS_API_ORANGE.INCENDIE) return DUREE_INCENDIE_ORANGE_MOIS;
   // Produits Assurances Dommages à devis ou tarif fixe (SecurPro, SecurHome,
   // SecurHome+, SecurMoto) : contrats annuels, renouvellements compris — sauf
   // si le souscripteur a choisi la prime MENSUELLE (décision 2026-10-16, voir

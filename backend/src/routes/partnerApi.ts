@@ -32,6 +32,7 @@ import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services
 import {
   CODES_PRODUITS_API_ORANGE,
   dureeAccidentsOrangeMois,
+  dureeContratOrangeAffichee,
   estProduitOrange,
   liensDocuments,
   garantiesVoyageOrangePourPrime,
@@ -354,6 +355,7 @@ partnerApiRouter.post(
       primeUnitaire: tarif.prime,
       primeHT,
       capitalGaranti: tarif.capitalGaranti,
+      ...(estProduitOrange(produit.code) ? { dureeContrat: dureeContratOrangeAffichee(produit.code) } : {}),
       garanties:
         produit.code === PRODUITS_API_ORANGE.VOYAGE
           ? garantiesVoyageOrangePourPrime(tarif.prime, tarif.donneesSpecifiques)
@@ -709,6 +711,7 @@ async function souscrireProduitOrange(
     moyenPaiement: "orange_money",
     paiementUrlEndpoint: `/api/partner/v1/souscriptions/${s.id}/paiement-orange-money`,
     priseEffet: { dateEstimee: dateDebut.toISOString(), dateFinEstimee: dateFinEstimee.toISOString() },
+    dureeContrat: dureeContratOrangeAffichee(produit.code, donneesSpecifiques.profession),
     garanties: tarif.donneesSpecifiques ?? null,
   }, undefined, 201);
 }
@@ -1778,6 +1781,14 @@ partnerApiRouter.get(
       sexe: s.sexe,
       dateNaissance: s.dateNaissance,
       garanties: s.donneesSpecifiques ?? null,
+      ...(estProduitOrange(s.produit.code)
+        ? {
+            dureeContrat: dureeContratOrangeAffichee(
+              s.produit.code,
+              (s.donneesSpecifiques as { profession?: unknown } | null)?.profession
+            ),
+          }
+        : {}),
       documents: s.documents.map((d) => ({ type: d.type, depuisLe: d.createdAt })),
       // Carte, contrat et facture à télécharger — seulement une fois la souscription confirmée.
       telechargements: s.waveStatut === "confirme" ? liensDocuments(s.id, s.produit.code) : null,

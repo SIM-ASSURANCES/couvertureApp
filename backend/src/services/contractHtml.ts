@@ -45,6 +45,8 @@ export interface ContratAccident {
   telephone: string;
   dateNaissance?: string | null;
   orange?: boolean;
+  /** Accidents Orange : durée du contrat affichée au client. */
+  dureeContrat?: string | null;
   profession?: string | null;
   ville?: string | null;
   commune?: string | null;
@@ -87,6 +89,8 @@ export interface ContratRelaxMotoAuto {
 
 export interface ContratRelaxVoyage {
   orange?: boolean;
+  /** Produits Orange : durée affichée au client (remplace la date d'échéance sur le Voyage). */
+  dureeContrat?: string | null;
   numeroPolice: string;
   partenaire: string;
   dateDebut: string;
@@ -216,6 +220,8 @@ export interface ContratSecurhomeIncendie {
   nombrePieces: number;
   statutOccupation?: "proprietaire" | "locataire" | null;
   orange?: boolean;
+  /** Incendie Orange : durée du contrat affichée au client. */
+  dureeContrat?: string | null;
   typeConstruction?: string | null;
   referenceCIE?: string | null;
   referenceSODECI?: string | null;
@@ -429,6 +435,11 @@ export const sansParentheses = (s: string) => s.replace(/\s*\([^)]*\)/g, "").tri
 function celluleBeneficiaire(b?: { nom: string; telephone: string } | null): string {
   if (!b) return `<td class="k">Bénéficiaire</td><td>L'Assuré</td>`;
   return `<td class="k">Bénéficiaire (décès)</td><td>${esc(b.nom)}${b.telephone ? ` — ${esc(b.telephone)}` : ""}</td>`;
+}
+
+/** Ligne « Durée du contrat » (produits Orange) ; vide pour les autres contrats. */
+function ligneDuree(duree?: string | null): string {
+  return duree ? `<tr><td class="k">Durée du contrat</td><td colspan="3">${val(duree)}</td></tr>` : "";
 }
 
 function pieceLabel(t?: string | null) {
@@ -650,6 +661,7 @@ export async function renderContratAccident(c: ContratAccident): Promise<string>
   <table>
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
     <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
+    ${ligneDuree(c.dureeContrat)}
     <tr><td class="k">Prime TTC</td><td>${fcfa(c.montant)}</td>${celluleBeneficiaire(c.beneficiaire)}</tr>
   </table>
 
@@ -776,7 +788,12 @@ export async function renderContratRelaxVoyage(c: ContratRelaxVoyage): Promise<s
   <h2>Conditions Particulières</h2>
   <table>
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
-    <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
+    <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td>${
+      // Voyage Orange : le client lit « durée du trajet », pas l'échéance système (24 h après le départ).
+      c.dureeContrat
+        ? `<td class="k">Durée du contrat</td><td>${val(c.dureeContrat)}</td>`
+        : `<td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td>`
+    }</tr>
     <tr><td class="k">Prime TTC</td><td>${fcfa(c.montant)}</td>${celluleBeneficiaire(c.beneficiaire)}</tr>
   </table>
 
@@ -1038,6 +1055,7 @@ export async function renderContratSecurhomeIncendie(c: ContratSecurhomeIncendie
   <table>
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
     <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
+    ${ligneDuree(c.dureeContrat)}
     <tr><td class="k">${libellePrimeTtc(c.periodicite)}</td><td>${fcfa(c.montant)}</td><td class="k">Capital garanti</td><td>${fcfa(c.capitalGaranti)}</td></tr>
   </table>
 

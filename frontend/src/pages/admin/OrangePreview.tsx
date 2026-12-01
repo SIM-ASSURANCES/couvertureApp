@@ -14,7 +14,7 @@ type ProduitApercu = {
 };
 
 type GarantieProduit = { libelle: string; montant: number | null; detail: string | null };
-type FormuleProduitOrange = { id: string; prime: number; garanties: GarantieProduit[] };
+type FormuleProduitOrange = { id: string; prime: number; dureeContrat?: string | null; garanties: GarantieProduit[] };
 type CatalogueProduitsOrange = {
   produits: { code: string; formules: FormuleProduitOrange[] }[];
 };
@@ -367,6 +367,11 @@ export default function OrangePreview() {
                       {garantie.detail && ` (${garantie.detail})`}
                     </li>
                   ))}
+                  {formuleChoisie.dureeContrat && (
+                    <li style={{ marginTop: 4 }}>
+                      <strong>Durée du contrat</strong> : {formuleChoisie.dureeContrat}
+                    </li>
+                  )}
                 </ul>
               ) : (
                 <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Aucune garantie n’est configurée pour cette formule.</p>

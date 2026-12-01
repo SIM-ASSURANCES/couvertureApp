@@ -5,6 +5,7 @@ import { htmlToPdf } from "../services/pdf.js";
 import { prisma } from "../db.js";
 import { mapperSouscriptionGenerique } from "../services/contratGenerique.js";
 import { numeroPoliceIncendieSynthetique } from "../services/notify.js";
+import { dureeContratOrangeAffichee } from "../services/partnerOrangeProducts.js";
 import {
   chargerContratDommagesVerifie,
   chargerContratImfVerifie,
@@ -670,6 +671,10 @@ async function chargerDonneesVerifieesServeur(
       beneficiaire: d.beneficiaire,
       // Présentation propre au produit Orange (titre, profession, moyen de paiement).
       orange: s.produit.code === "orange_accidents_frais_medicaux",
+      dureeContrat: dureeContratOrangeAffichee(
+        s.produit.code,
+        (s.donneesSpecifiques as { profession?: unknown } | null)?.profession
+      ),
       profession: d.profession,
       ville: d.ville,
       commune: d.communeQuartier,
@@ -696,6 +701,7 @@ async function chargerDonneesVerifieesServeur(
   if (type === "relaxvoyage") {
     return {
       orange: s.produit.code === "orange_voyage", // titre « ASSURANCE VOYAGE »
+      dureeContrat: dureeContratOrangeAffichee(s.produit.code),
       numeroPolice: d.numeroPolice ?? "",
       partenaire: d.partenaire,
       dateDebut,
@@ -778,6 +784,7 @@ async function chargerDonneesVerifieesServeur(
     nombrePieces: d.nombrePieces,
     statutOccupation: d.statutOccupation,
     orange: s.produit.code === "orange_incendie_habitation",
+    dureeContrat: dureeContratOrangeAffichee(s.produit.code),
     typeConstruction: d.typeConstruction,
     // Orange : une seule référence « CIE/SODECI » (les ventes d'avant la fusion en avaient deux, réunies ici).
     ...(s.produit.code === "orange_incendie_habitation"

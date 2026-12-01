@@ -21,6 +21,7 @@ import { SANS_IMAGES_HISTORIQUE } from "../services/allegement.js";
 import { orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
 import {
   CODES_PRODUITS_API_ORANGE,
+  dureeContratOrangeAffichee,
   garantiesVoyageOrangePourPrime,
   PRODUITS_API_ORANGE,
 } from "../services/partnerOrangeProducts.js";
@@ -103,6 +104,7 @@ partenairesRouter.get(
         formules: produit.tarifs.map((tarif) => ({
           id: tarif.libelleVariante ?? String(tarif.prime),
           prime: tarif.prime,
+          dureeContrat: dureeContratOrangeAffichee(produit.code),
           garanties: garantiesApercuOrange(
             produit.code,
             tarif.prime,
