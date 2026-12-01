@@ -364,7 +364,7 @@ export default function OrangePreview() {
                     <li key={garantie.libelle} style={{ marginTop: 4 }}>
                       <strong>{garantie.libelle}</strong>
                       {garantie.montant !== null && ` : ${garantie.montant.toLocaleString("fr-FR")} FCFA`}
-                      {garantie.detail && ` (${garantie.detail})`}
+                      {garantie.detail && (garantie.montant !== null ? ` (${garantie.detail})` : ` : ${garantie.detail}`)}
                     </li>
                   ))}
                   {formuleChoisie.dureeContrat && (

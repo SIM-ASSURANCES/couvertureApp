@@ -3,7 +3,7 @@ import type { Souscription, TarifProduit } from "@prisma/client";
 import { formuleRelaxAccidentsGenerale, surchargeMoyenDeplacementDetailRelaxAccidentsGenerale, type Classe, type CycleRelaxAccidentsGenerale } from "./relaxAccidentsGenerale.js";
 import { lirePersonnesAssureesSante, type PersonneAssureeSante } from "./assurancesSante.js";
 import { lireBeneficiaire, type BeneficiaireDeces } from "./beneficiaireDeces.js";
-import { garantiesVoyageOrangePourPrime } from "./partnerOrangeProducts.js";
+import { garantiesVoyageOrangePourPrime, libelleBagagesOrange } from "./partnerOrangeProducts.js";
 
 /**
  * Aplatit une souscription du modèle générique (RelaxMoto/Auto, RelaxAccidents
@@ -140,13 +140,12 @@ export async function mapperSouscriptionGenerique(
       bagages?: string;
       bagagesParKg?: number;
       bagagesPoidsMaxKg?: number;
-      bagagesCapitalMax?: number;
     } | null;
     fraisSante = infos?.fraisSante ?? infos?.fraisMedicaux ?? null;
     bagages =
       infos?.bagages ??
       (infos?.bagagesParKg && infos.bagagesPoidsMaxKg
-        ? `${infos.bagagesParKg} FCFA/kg, ${infos.bagagesPoidsMaxKg} kg maximum (${infos.bagagesCapitalMax ?? infos.bagagesParKg * infos.bagagesPoidsMaxKg} FCFA)`
+        ? libelleBagagesOrange(infos.bagagesParKg, infos.bagagesPoidsMaxKg)
         : null);
   }
 

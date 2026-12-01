@@ -31,8 +31,14 @@ export const GARANTIES_VOYAGE_ORANGE = {
   fraisMedicaux: [50_000, 100_000, 150_000, 250_000],
   decesAccidentelIpt: [100_000, 250_000, 500_000, 1_000_000],
   bagagesParKg: 2_500,
-  bagagesPoidsMaxKg: 50,
+  // 50 kg jusqu'au 2026-12-01 ; le plafond total en FCFA n'est plus affiché ni transmis.
+  bagagesPoidsMaxKg: 20,
 } as const;
+
+/** Libellé de la garantie Bagages (aperçu et contrat). */
+export function libelleBagagesOrange(parKg: number, poidsMaxKg: number): string {
+  return `${parKg.toLocaleString("fr-FR")} FCFA/kg · MAX ${poidsMaxKg} kg`;
+}
 
 const CHAMPS_GARANTIE_BAGAGES = [
   "bagages",
@@ -46,10 +52,11 @@ function estObjetDonnees(value: unknown): value is Record<string, unknown> {
 }
 
 export function garantiesVoyageOrangePourPrime(prime: number, donnees: unknown): unknown {
-  if (prime === 1_000 || !estObjetDonnees(donnees)) return donnees;
+  if (!estObjetDonnees(donnees)) return donnees;
 
   const garanties: Record<string, unknown> = { ...donnees };
-  for (const champ of CHAMPS_GARANTIE_BAGAGES) {
+  // Bagages : formule à 1 000 F seulement, et jamais de plafond total en FCFA.
+  for (const champ of prime === 1_000 ? ["bagagesCapitalMax"] : CHAMPS_GARANTIE_BAGAGES) {
     delete garanties[champ];
   }
   return garanties;

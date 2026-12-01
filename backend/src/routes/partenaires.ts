@@ -23,6 +23,7 @@ import {
   CODES_PRODUITS_API_ORANGE,
   dureeContratOrangeAffichee,
   garantiesVoyageOrangePourPrime,
+  libelleBagagesOrange,
   PRODUITS_API_ORANGE,
 } from "../services/partnerOrangeProducts.js";
 
@@ -65,11 +66,7 @@ function garantiesApercuOrange(
     const parKg = nombre("bagagesParKg");
     const poidsMax = nombre("bagagesPoidsMaxKg");
     if (parKg !== null && poidsMax !== null) {
-      ajouter(
-        "Bagages",
-        nombre("bagagesCapitalMax") ?? parKg * poidsMax,
-        `${parKg.toLocaleString("fr-FR")} FCFA/kg · maximum ${poidsMax} kg`
-      );
+      ajouter("Bagages", null, libelleBagagesOrange(parKg, poidsMax));
     } else if (typeof donnees.bagages === "string") {
       ajouter("Bagages", null, donnees.bagages);
     }

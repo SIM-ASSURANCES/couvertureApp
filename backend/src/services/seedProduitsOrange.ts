@@ -43,8 +43,6 @@ const PRODUITS = [
           ? {
               bagagesParKg: GARANTIES_VOYAGE_ORANGE.bagagesParKg,
               bagagesPoidsMaxKg: GARANTIES_VOYAGE_ORANGE.bagagesPoidsMaxKg,
-              bagagesCapitalMax:
-                GARANTIES_VOYAGE_ORANGE.bagagesParKg * GARANTIES_VOYAGE_ORANGE.bagagesPoidsMaxKg,
             }
           : {}),
       },
@@ -92,5 +90,27 @@ export async function seedProduitsOrange(prisma: PrismaClient, { resynchroniser 
         create: { produitId: produit.id, libelleVariante: tarif.libelleVariante, ...valeurs },
       });
     }
+  }
+  await reduirePlafondBagagesVoyage(prisma);
+}
+
+/**
+ * Mise à jour du 2026-12-01 : le démarrage n'écrase pas les tarifs existants, il faut donc ramener ici
+ * le plafond bagages de 50 à 20 kg. Ne touche que la valeur 50 : un réglage différent est conservé.
+ */
+async function reduirePlafondBagagesVoyage(prisma: PrismaClient) {
+  const tarifs = await prisma.tarifProduit.findMany({
+    where: { produit: { code: PRODUITS_API_ORANGE.VOYAGE }, prime: 1_000 },
+  });
+  for (const tarif of tarifs) {
+    const donnees = (tarif.donneesSpecifiques ?? {}) as Record<string, unknown>;
+    if (donnees.bagagesPoidsMaxKg !== 50) continue;
+    const { bagagesCapitalMax: _ancienPlafond, ...reste } = donnees;
+    await prisma.tarifProduit.update({
+      where: { id: tarif.id },
+      data: {
+        donneesSpecifiques: { ...reste, bagagesPoidsMaxKg: GARANTIES_VOYAGE_ORANGE.bagagesPoidsMaxKg } as Prisma.InputJsonValue,
+      },
+    });
   }
 }
