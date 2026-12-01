@@ -1080,10 +1080,10 @@ assurancesBrancheRouter.get(
     const s = await prisma.souscription.findUnique({ where: { id } });
     if (!s) return res.status(404).json({ error: "Introuvable" });
     const documents = await prisma.document.findMany({
-      where: { souscriptionId: id, type: { in: ["CNI", "Permis", "Passeport", "Selfie"] } },
+      where: { souscriptionId: id, type: { in: ["CNI", "Permis", "Passeport", "Autres", "Selfie"] } },
       orderBy: { createdAt: "desc" },
     });
-    const piece = documents.find((d) => d.type === "CNI" || d.type === "Permis" || d.type === "Passeport");
+    const piece = documents.find((d) => d.type === "CNI" || d.type === "Permis" || d.type === "Passeport" || d.type === "Autres");
     const selfie = documents.find((d) => d.type === "Selfie");
     // Facture CIE/SODECI (SecurHome, SecurHome+) et carte grise (SecurMoto) — services/champsDommages.ts.
     const justificatifs = await prisma.document.findMany({

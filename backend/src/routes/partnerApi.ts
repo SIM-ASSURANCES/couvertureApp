@@ -413,7 +413,7 @@ const formulaireAccidentsOrangeSchema = z.object({
   commune: z.string().trim().min(1).max(120),
   // Adresse exigée par NOVELIA pour la carte de prise en charge.
   adresse: z.string().trim().min(1).max(200),
-  typePiece: z.enum(["CNI", "Passeport"]).default("CNI"),
+  typePiece: z.enum(["CNI", "Passeport", "Autres"]).default("CNI"),
   beneficiaire: z.object({
     nom: z.string().trim().min(2).max(120),
     telephone: z.string().trim().min(6).max(40),
@@ -533,14 +533,15 @@ async function souscrireProduitOrange(
       return apiError(res, 400, "formulaire_invalide", "Formulaire Accidents invalide.", parsed.error.flatten());
     }
     if (!data.pieceIdentiteUrl) {
-      return apiError(res, 400, "piece_identite_requise", "La photo de la CNI ou du passeport est obligatoire.");
+      return apiError(res, 400, "piece_identite_requise", "La photo de la pièce d'identité est obligatoire.");
     }
     if (!data.selfieUrl) {
       return apiError(res, 400, "selfie_requis", "« selfieUrl » est obligatoire : la photo figure sur la carte de prise en charge.");
     }
     // Identité exigée par NOVELIA : sans elle, la carte ne serait jamais émise après le paiement.
-    const { civilite, sexe, dateNaissance, numeroPieceIdentite } = data.prospect;
-    const manquants = Object.entries({ civilite, sexe, dateNaissance, numeroPieceIdentite })
+    // Civilité et numéro de pièce ne sont plus demandés (2026-12-01) : voir novelia.ts (« NA »).
+    const { sexe, dateNaissance } = data.prospect;
+    const manquants = Object.entries({ sexe, dateNaissance })
       .filter(([, valeur]) => !valeur)
       .map(([champ]) => `prospect.${champ}`);
     if (manquants.length) {

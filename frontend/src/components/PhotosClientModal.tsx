@@ -5,7 +5,7 @@ import { useFetch } from "../useFetch";
 interface Photos {
   pieceIdentiteUrl: string | null;
   selfieUrl: string | null;
-  typePiece: "CNI" | "Permis" | "Passeport" | null;
+  typePiece: "CNI" | "Permis" | "Passeport" | "Autres" | null;
   // Assurances Dommages (2026-11-19) : facture CIE/SODECI (SecurHome, SecurHome+), carte grise (SecurMoto).
   factureUrl?: string | null;
   carteGriseUrl?: string | null;

@@ -151,12 +151,10 @@ export default function OrangePreview() {
     telephone: "",
   });
   const [accidents, setAccidents] = useState({
-    civilite: "",
     sexe: "",
     dateNaissance: "",
     adresse: "",
     typePiece: "",
-    numeroPieceIdentite: "",
     profession: "",
     ville: "",
     commune: "",
@@ -354,9 +352,7 @@ export default function OrangePreview() {
               background: "var(--card-bg, #fff)",
             }}
           >
-            <strong style={{ fontSize: 14 }}>
-              Garanties{formuleChoisie ? ` — formule ${formuleChoisie.prime.toLocaleString("fr-FR")} FCFA` : ""}
-            </strong>
+            <strong style={{ fontSize: 14 }}>Garanties</strong>
             {catalogueLoading ? (
               <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Chargement des garanties…</p>
             ) : catalogueError ? (
@@ -393,20 +389,8 @@ export default function OrangePreview() {
               <ChampTexte label="Nom" value={prospect.nom} onChange={(value) => modifierProspect("nom", value)} required maxLength={120} />
               <ChampTexte label="Prénom" value={prospect.prenom} onChange={(value) => modifierProspect("prenom", value)} required maxLength={120} />
               <ChampTexte label="Téléphone" type="tel" value={prospect.telephone} onChange={(value) => modifierProspect("telephone", value)} required minLength={10} maxLength={10} />
-            </div>
-          </section>
-
-          {selectedCode === "orange_accidents_frais_medicaux" && (
-            <>
-              <section style={{ marginTop: 20 }}>
-                <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Identité (carte de prise en charge)</h3>
-                <div className="orange-preview-grid">
-                  <ChampChoix
-                    label="Civilité"
-                    value={accidents.civilite}
-                    onChange={(civilite) => setAccidents((ancien) => ({ ...ancien, civilite }))}
-                    options={[{ value: "M.", label: "M." }, { value: "MME", label: "Mme" }, { value: "MLLE", label: "Mlle" }]}
-                  />
+              {selectedCode === "orange_accidents_frais_medicaux" && (
+                <>
                   <ChampChoix
                     label="Sexe"
                     value={accidents.sexe}
@@ -418,11 +402,15 @@ export default function OrangePreview() {
                     label="Type de pièce"
                     value={accidents.typePiece}
                     onChange={(typePiece) => setAccidents((ancien) => ({ ...ancien, typePiece }))}
-                    options={[{ value: "CNI", label: "CNI" }, { value: "Passeport", label: "Passeport" }]}
+                    options={[{ value: "CNI", label: "CNI" }, { value: "Passeport", label: "Passeport" }, { value: "Autres", label: "Autres" }]}
                   />
-                  <ChampTexte label="Numéro de la pièce" value={accidents.numeroPieceIdentite} onChange={(numeroPieceIdentite) => setAccidents((ancien) => ({ ...ancien, numeroPieceIdentite }))} required maxLength={60} />
-                </div>
-              </section>
+                </>
+              )}
+            </div>
+          </section>
+
+          {selectedCode === "orange_accidents_frais_medicaux" && (
+            <>
               <section style={{ marginTop: 20 }}>
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Activité et lieu de résidence</h3>
                 <div className="orange-preview-grid">

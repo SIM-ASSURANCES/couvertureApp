@@ -75,7 +75,7 @@ async function resoudreIdentite(
   let pieceIdentiteUrl = s.pieceIdentiteUrl;
   if (!pieceIdentiteUrl) {
     const doc = await prisma.document.findFirst({
-      where: { souscriptionId, type: { in: ["CNI", "Permis", "Passeport"] } },
+      where: { souscriptionId, type: { in: ["CNI", "Permis", "Passeport", "Autres"] } },
       orderBy: { createdAt: "desc" },
     });
     pieceIdentiteUrl = doc?.url ?? null;

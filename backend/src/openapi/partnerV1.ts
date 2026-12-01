@@ -328,7 +328,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     properties: { nom: { type: "string" }, telephone: { type: "string" } },
                   },
                   formulaire: {
-                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.civilite, prospect.sexe, prospect.dateNaissance, prospect.numeroPieceIdentite et formulaire.adresse (typePiece facultatif : CNI ou Passeport) pour la carte de prise en charge. Incendie exige la référence (referenceFactureCieSodeci) ou la photo (factureCieSodeciUrl) d'une facture CIE ou SODECI.",
+                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.sexe, prospect.dateNaissance et formulaire.adresse (typePiece facultatif : CNI, Passeport ou Autres) pour la carte de prise en charge. La civilité et le numéro de pièce ne sont pas demandés. Incendie exige la référence (referenceFactureCieSodeci) ou la photo (factureCieSodeciUrl) d'une facture CIE ou SODECI.",
                     oneOf: [
                       {
                         title: "Accidents Frais Médicaux",

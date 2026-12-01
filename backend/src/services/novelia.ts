@@ -194,7 +194,7 @@ type DonneesSouscriptionNovelia = {
   photo: string;
 };
 
-const PIECE_NOVELIA: Record<string, string> = { CNI: "CNI", Passeport: "PASSEPORT", Permis: "PERMIS" };
+const PIECE_NOVELIA: Record<string, string> = { CNI: "CNI", Passeport: "PASSEPORT", Permis: "PERMIS", Autres: "AUTRES" };
 
 function formatDateNovelia(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -214,13 +214,21 @@ type SouscriptionAvecDocuments = Souscription & { documents: Document[] };
  */
 function construireDonneesCarte(
   s: SouscriptionAvecDocuments,
-  offre: string
+  offre: string,
+  produitCode: string
 ): { ok: true; donnees: DonneesSouscriptionNovelia } | { ok: false; manquants: string[] } {
-  const pieceDoc = dernierDocument(s.documents, ["CNI", "Permis", "Passeport"]);
+  const pieceDoc = dernierDocument(s.documents, ["CNI", "Permis", "Passeport", "Autres"]);
   const selfieDoc = dernierDocument(s.documents, ["Selfie"]);
 
+  // Accidents Orange (2026-12-01) : civilité et numéro de pièce ne sont pas demandés, NOVELIA reçoit « NA ».
+  // « NA » n'existe que dans cet envoi : en base les deux champs restent vides, pour que les fiches
+  // et les exports ne le présentent pas comme une vraie civilité ou un vrai numéro.
+  const defaut = produitCode === "orange_accidents_frais_medicaux" ? "NA" : null;
+  const civilite = s.civilite || defaut;
+  const noPiece = s.numeroPieceIdentite || defaut;
+
   const manquants: string[] = [];
-  if (!s.civilite) manquants.push("civilite");
+  if (!civilite) manquants.push("civilite");
   if (!s.nom) manquants.push("nom");
   if (!s.prenom) manquants.push("prenom");
   if (!s.ville) manquants.push("ville");
@@ -229,7 +237,7 @@ function construireDonneesCarte(
   if (!s.sexe) manquants.push("sexe");
   if (!s.telephone) manquants.push("mobile");
   if (!s.dateNaissance) manquants.push("dateNaissance");
-  if (!s.numeroPieceIdentite) manquants.push("numeroPieceIdentite");
+  if (!noPiece) manquants.push("numeroPieceIdentite");
   if (!s.dateDebut) manquants.push("dateDebut");
   if (!s.dateFin) manquants.push("dateFin");
   if (!s.numeroPolice) manquants.push("numeroPolice");
@@ -244,7 +252,7 @@ function construireDonneesCarte(
       dateEffet: formatDateNovelia(s.dateDebut!),
       dateExpiration: formatDateNovelia(s.dateFin!),
       police: s.numeroPolice!,
-      civilite: s.civilite!,
+      civilite: civilite!,
       nom: s.nom!,
       prenoms: s.prenom!,
       ville: s.ville!,
@@ -255,7 +263,7 @@ function construireDonneesCarte(
       email: s.email || "",
       dateNaissance: formatDateNovelia(s.dateNaissance!),
       piece: PIECE_NOVELIA[pieceDoc!.type] ?? pieceDoc!.type.toUpperCase(),
-      noPiece: s.numeroPieceIdentite!,
+      noPiece: noPiece!,
       photo: selfieDoc!.url,
     },
   };
@@ -421,7 +429,7 @@ async function synchroniserNovelia(carte: Carte): Promise<void> {
   const offre = offreNovelia(s.produit.code, s);
   if (!offre) return;
 
-  const construction = construireDonneesCarte(s, offre);
+  const construction = construireDonneesCarte(s, offre, s.produit.code);
   if (!construction.ok) {
     await prisma.carte.update({
       where: { id: carte.id },
