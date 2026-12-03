@@ -106,8 +106,8 @@ export const CONFIRMATION_CONSTRUCTION_INCENDIE =
 
 /**
  * Durée du contrat telle qu'affichée au client ; `null` hors produits Orange.
- * Voyage : l'affichage et le système diffèrent volontairement (2026-12-01) — le client lit « durée du
- * trajet du voyage », le contrat s'arrête 24 h après le départ (paiementWave.ts). Ne pas les aligner.
+ * Voyage : l'affichage et le système diffèrent volontairement (2026-12-01) — le client lit « Durée du
+ * trajet », le contrat s'arrête 24 h après le départ (paiementWave.ts). Ne pas les aligner.
  */
 export function dureeContratOrangeAffichee(code: string, profession?: unknown): string | null {
   if (code === PRODUITS_API_ORANGE.ACCIDENTS) {
@@ -117,7 +117,7 @@ export function dureeContratOrangeAffichee(code: string, profession?: unknown): 
       : `${dureeAccidentsOrangeMois(profession)} mois`;
   }
   if (code === PRODUITS_API_ORANGE.INCENDIE) return `${DUREE_INCENDIE_ORANGE_MOIS} mois`;
-  if (code === PRODUITS_API_ORANGE.VOYAGE) return "Durée du trajet du voyage";
+  if (code === PRODUITS_API_ORANGE.VOYAGE) return "Durée du trajet";
   return null;
 }
 

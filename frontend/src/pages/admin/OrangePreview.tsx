@@ -398,13 +398,10 @@ export default function OrangePreview() {
             )}
           </div>
           {catalogueProduit?.accroche && (
-            <p style={{ margin: "-4px 0 18px", fontSize: 14, fontWeight: 600, color: "var(--sim-primary, #004b9c)", textAlign: "center" }}>
+            <div style={{ padding: 12, marginBottom: 18, borderRadius: 8, background: "var(--sim-primary-50, #e6f1fb)", color: "var(--sim-primary, #004b9c)", fontSize: 14, fontWeight: 600, textAlign: "center" }}>
               {catalogueProduit.accroche}
-            </p>
+            </div>
           )}
-          <div style={{ padding: 12, marginBottom: 18, borderRadius: 8, background: "var(--sim-primary-50, #e6f1fb)", color: "var(--sim-primary, #004b9c)", fontSize: 13 }}>
-            Aperçu interactif uniquement : les informations saisies et les photos sélectionnées restent dans cette page et ne sont ni envoyées ni enregistrées.
-          </div>
 
           <section>
             <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>
