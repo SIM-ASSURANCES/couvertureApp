@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { PRODUITS_API_ORANGE, GARANTIES_VOYAGE_ORANGE } from "./partnerOrangeProducts.js";
+import { PRODUITS_API_ORANGE, GARANTIES_VOYAGE_ORANGE, DECOMPOSITION_PRIMES_ORANGE } from "./partnerOrangeProducts.js";
 
 // Les 3 produits réservés à la clé API Orange Money (`apiOnly`, sans sous-branche : invisibles des
 // parcours publics). Ici, dans src/, pour exister dans l'image de production : src/seed.ts les crée à
@@ -81,6 +81,7 @@ export async function seedProduitsOrange(prisma: PrismaClient, { resynchroniser 
         capitalGaranti: tarif.capitalGaranti,
         commission: 0,
         donneesSpecifiques: tarif.donneesSpecifiques as Prisma.InputJsonValue,
+        ...DECOMPOSITION_PRIMES_ORANGE[definition.code]?.[tarif.prime],
       };
       await prisma.tarifProduit.upsert({
         where: {
@@ -92,6 +93,22 @@ export async function seedProduitsOrange(prisma: PrismaClient, { resynchroniser 
     }
   }
   await reduirePlafondBagagesVoyage(prisma);
+  await completerDecompositionPrimes(prisma);
+}
+
+/**
+ * Mise à jour du 2026-12-03 : les tarifs Incendie et Voyage existants n'ont pas de décomposition de
+ * prime. Ne remplit que les tarifs où les trois montants sont vides : une saisie existante est gardée.
+ */
+async function completerDecompositionPrimes(prisma: PrismaClient) {
+  for (const [code, formules] of Object.entries(DECOMPOSITION_PRIMES_ORANGE)) {
+    for (const [prime, decomposition] of Object.entries(formules)) {
+      await prisma.tarifProduit.updateMany({
+        where: { produit: { code }, prime: Number(prime), primeHT: null, fg: null, taxes: null },
+        data: decomposition,
+      });
+    }
+  }
 }
 
 /**

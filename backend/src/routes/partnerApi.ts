@@ -31,6 +31,7 @@ import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney } from "../services/paieme
 import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
 import {
   CODES_PRODUITS_API_ORANGE,
+  CONFIRMATION_CONSTRUCTION_INCENDIE,
   dureeAccidentsOrangeMois,
   dureeContratOrangeAffichee,
   estProduitOrange,
@@ -425,8 +426,12 @@ const formulaireAccidentsOrangeSchema = z.object({
 
 const formulaireIncendieOrangeSchema = z
   .object({
-    typeConstruction: z.enum(["bois", "dur", "toit_paille", "banco"]),
-    numeroPieceIdentite: z.string().trim().min(1).max(60),
+    // Remplace le type de construction (2026-12-03) : le contrat exclut le bois et les toits en paille ou plastique.
+    confirmeConstructionAssurable: z.literal(true, {
+      errorMap: () => ({ message: `« confirmeConstructionAssurable » doit valoir true : ${CONFIRMATION_CONSTRUCTION_INCENDIE}` }),
+    }),
+    // Plus demandé (2026-12-03), encore accepté d'une intégration.
+    numeroPieceIdentite: z.string().trim().max(60).optional(),
     // Une seule facture, CIE ou SODECI : sa référence ou sa photo.
     referenceFactureCieSodeci: z.string().trim().max(120).optional(),
     factureCieSodeciUrl: dataUrlImage.optional(),
@@ -577,7 +582,7 @@ async function souscrireProduitOrange(
     }
     formule = data.formule;
     donneesSpecifiques = {
-      typeConstruction: parsed.data.typeConstruction,
+      confirmeConstructionAssurable: true,
       nombrePieces: parsed.data.nombrePieces,
       ville: parsed.data.ville,
       commune: parsed.data.commune,
@@ -587,7 +592,7 @@ async function souscrireProduitOrange(
       signature: parsed.data.signature,
     };
     documents = parsed.data.photos.map((url) => ({ type: TypeDocument.Facture, url }));
-    data.prospect.numeroPieceIdentite = parsed.data.numeroPieceIdentite;
+    data.prospect.numeroPieceIdentite = parsed.data.numeroPieceIdentite || data.prospect.numeroPieceIdentite;
   } else if (produit.code === PRODUITS_API_ORANGE.VOYAGE) {
     const parsed = formulaireVoyageOrangeSchema.safeParse(formulaire);
     if (!parsed.success) {

@@ -64,6 +64,46 @@ export function garantiesVoyageOrangePourPrime(prime: number, donnees: unknown):
 
 export const DUREE_INCENDIE_ORANGE_MOIS = 2;
 
+type DecompositionPrime = { primeHT: number; fg: number; taxes: number };
+
+/**
+ * Décomposition des primes par produit et par formule (fournie le 2026-12-03 : Incendie par
+ * l'utilisateur, Voyage d'après la cotation RelaxVoyage). Aucune commission pour autant.
+ */
+export const DECOMPOSITION_PRIMES_ORANGE: Record<string, Record<number, DecompositionPrime>> = {
+  [PRODUITS_API_ORANGE.INCENDIE]: {
+    500: { primeHT: 319, fg: 125, taxes: 56 },
+    1_000: { primeHT: 639, fg: 250, taxes: 111 },
+  },
+  [PRODUITS_API_ORANGE.VOYAGE]: {
+    250: { primeHT: 80, fg: 153, taxes: 17 },
+    400: { primeHT: 203, fg: 170, taxes: 27 },
+    600: { primeHT: 359, fg: 200, taxes: 41 },
+    1_000: { primeHT: 632, fg: 300, taxes: 68 },
+  },
+};
+
+/** Incendie : condition affichée sous la garantie (aperçu, API et contrat). */
+export const MENTION_AMPERAGE_INCENDIE = "Produit destiné aux foyers ayant au maximum 10 ampères.";
+
+/** Textes à montrer au client pour un produit Orange (2026-12-03). */
+export function textesProduitOrange(code: string): { accroche?: string; mentionGaranties?: string } {
+  if (code === PRODUITS_API_ORANGE.VOYAGE) {
+    return { accroche: "Voyagez en toute sécurité : protégez-vous, ainsi que vos bagages, durant le trajet." };
+  }
+  if (code === PRODUITS_API_ORANGE.ACCIDENTS) {
+    return { accroche: "Faites-vous soigner sans stress en cas d'accident et assurez vos arrières." };
+  }
+  if (code === PRODUITS_API_ORANGE.INCENDIE) {
+    return { accroche: "Protégez votre maison et vos biens contre l'incendie.", mentionGaranties: MENTION_AMPERAGE_INCENDIE };
+  }
+  return {};
+}
+
+/** Case à cocher qui remplace le type de construction (2026-12-03), reprise telle quelle au contrat. */
+export const CONFIRMATION_CONSTRUCTION_INCENDIE =
+  "Je confirme que la maison n'est pas construite en bois et n'a pas de toiture en paille ou en plastique.";
+
 /**
  * Durée du contrat telle qu'affichée au client ; `null` hors produits Orange.
  * Voyage : l'affichage et le système diffèrent volontairement (2026-12-01) — le client lit « durée du

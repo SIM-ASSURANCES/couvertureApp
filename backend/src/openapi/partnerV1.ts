@@ -328,7 +328,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     properties: { nom: { type: "string" }, telephone: { type: "string" } },
                   },
                   formulaire: {
-                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.sexe et prospect.dateNaissance (typePiece facultatif : CNI, Passeport ou Autres) pour la carte de prise en charge. La civilité, le numéro de pièce et l'adresse ne sont pas demandés. Incendie exige la référence (referenceFactureCieSodeci) ou la photo (factureCieSodeciUrl) d'une facture CIE ou SODECI.",
+                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.sexe et prospect.dateNaissance (typePiece facultatif : CNI, Passeport ou Autres) pour la carte de prise en charge. La civilité, le numéro de pièce et l'adresse ne sont pas demandés. Incendie exige la confirmation confirmeConstructionAssurable (maison ni en bois, ni à toiture en paille ou plastique) et la référence (referenceFactureCieSodeci) ou la photo (factureCieSodeciUrl) d'une facture CIE ou SODECI.",
                     oneOf: [
                       {
                         title: "Accidents Frais Médicaux",
@@ -349,10 +349,9 @@ export const openapiPartnerV1: Record<string, unknown> = {
                       {
                         title: "Incendie Habitation",
                         type: "object",
-                        required: ["typeConstruction", "numeroPieceIdentite", "nombrePieces", "ville", "commune", "quartier", "signature"],
+                        required: ["confirmeConstructionAssurable", "nombrePieces", "ville", "commune", "quartier", "signature"],
                         properties: {
-                          typeConstruction: { type: "string", enum: ["bois", "dur", "toit_paille", "banco"] },
-                          numeroPieceIdentite: { type: "string" },
+                          confirmeConstructionAssurable: { type: "boolean", enum: [true], description: "Le client confirme que la maison n'est pas construite en bois et n'a pas de toiture en paille ou en plastique (case à cocher obligatoire)." },
                           nombrePieces: { type: "integer", minimum: 1, maximum: 100 },
                           ville: { type: "string" },
                           commune: { type: "string" },

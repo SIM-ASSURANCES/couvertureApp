@@ -5,7 +5,7 @@ import { htmlToPdf } from "../services/pdf.js";
 import { prisma } from "../db.js";
 import { mapperSouscriptionGenerique } from "../services/contratGenerique.js";
 import { numeroPoliceIncendieSynthetique } from "../services/notify.js";
-import { dureeContratOrangeAffichee } from "../services/partnerOrangeProducts.js";
+import { donneesContratOrange, estContratOrange, renderContratOrange } from "../services/contratsOrange.js";
 import {
   chargerContratDommagesVerifie,
   chargerContratImfVerifie,
@@ -339,7 +339,6 @@ const securhomeIncendieSchema = z.object({
     telephone: texte(40),
     nombrePieces: z.number().int().positive().max(100),
     statutOccupation: z.enum(["proprietaire", "locataire"]).nullable().optional(),
-    typeConstruction: texteOpt(40),
     referenceCIE: texteOpt(120),
     referenceSODECI: texteOpt(120),
     lieuHabitation: texteOpt(200),
@@ -649,6 +648,9 @@ async function chargerDonneesVerifieesServeur(
   if (!s || s.waveStatut !== "confirme") return null;
   if (!CODES_PRODUIT_PAR_TYPE[type]?.includes(s.produit.code)) return null;
   const d = await mapperSouscriptionGenerique(s);
+  // Les ventes de la clé Orange ont leurs propres conditions particulières (services/contratsOrange.ts).
+  const contratOrange = donneesContratOrange(s, d, s.produit.code);
+  if (contratOrange) return contratOrange;
   const dateDebut = d.dateDebut ? d.dateDebut.toISOString() : "";
   const dateFin = d.dateFin ? d.dateFin.toISOString() : "";
   const dateNaissance = d.dateNaissance ? d.dateNaissance.toISOString() : null;
@@ -669,15 +671,6 @@ async function chargerDonneesVerifieesServeur(
       capitalDeces: d.capitalDeces,
       optionDeces: d.optionDeces,
       beneficiaire: d.beneficiaire,
-      // Présentation propre au produit Orange (titre, profession, moyen de paiement).
-      orange: s.produit.code === "orange_accidents_frais_medicaux",
-      dureeContrat: dureeContratOrangeAffichee(
-        s.produit.code,
-        (s.donneesSpecifiques as { profession?: unknown } | null)?.profession
-      ),
-      profession: d.profession,
-      ville: d.ville,
-      commune: d.communeQuartier,
     };
   }
   if (type === "relaxmoto_relaxauto") {
@@ -700,8 +693,6 @@ async function chargerDonneesVerifieesServeur(
   }
   if (type === "relaxvoyage") {
     return {
-      orange: s.produit.code === "orange_voyage", // titre « ASSURANCE VOYAGE »
-      dureeContrat: dureeContratOrangeAffichee(s.produit.code),
       numeroPolice: d.numeroPolice ?? "",
       partenaire: d.partenaire,
       dateDebut,
@@ -783,14 +774,8 @@ async function chargerDonneesVerifieesServeur(
     telephone: d.telephone,
     nombrePieces: d.nombrePieces,
     statutOccupation: d.statutOccupation,
-    orange: s.produit.code === "orange_incendie_habitation",
-    dureeContrat: dureeContratOrangeAffichee(s.produit.code),
-    typeConstruction: d.typeConstruction,
-    // Orange : une seule référence « CIE/SODECI » (les ventes d'avant la fusion en avaient deux, réunies ici).
-    ...(s.produit.code === "orange_incendie_habitation"
-      ? { referenceCIE: [d.refFacture, d.refSodeci].filter(Boolean).join(" / ") || null, referenceSODECI: null }
-      : { referenceCIE: d.refFacture, referenceSODECI: d.refSodeci }),
-    // Contient déjà ville, commune et quartier pour le produit Orange.
+    referenceCIE: d.refFacture,
+    referenceSODECI: d.refSodeci,
     lieuHabitation: d.lieuHabitation,
     montant: d.montant,
     capitalGaranti: d.capitalGaranti,
@@ -898,7 +883,8 @@ export async function genererPdfContrat(
   }
 
   let html: string;
-  switch (body.type) {
+  if (estContratOrange(body.data)) html = await renderContratOrange(body.data);
+  else switch (body.type) {
     case "incendie":
       html = await renderContratIncendie(body.data);
       break;

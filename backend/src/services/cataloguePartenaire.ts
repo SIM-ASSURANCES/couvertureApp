@@ -7,6 +7,7 @@ import {
   estProduitOrange,
   garantiesVoyageOrangePourPrime,
   PRODUITS_API_ORANGE,
+  textesProduitOrange,
 } from "./partnerOrangeProducts.js";
 
 // =====================================================================
@@ -104,6 +105,8 @@ export type FormuleCatalogue = {
 export type ProduitCatalogue = {
   code: string;
   libelle: string;
+  accroche?: string;
+  mentionGaranties?: string;
   branche: string;
   sousBranche: string | null;
   typePaiement: string;
@@ -198,6 +201,8 @@ export async function catalogueDuPartenaire(
   return produits.map((p) => ({
     code: p.code,
     libelle: p.libelle,
+    // Produits Orange : mention sous les garanties puis accroche, à afficher au client juste après elles.
+    ...textesProduitOrange(p.code),
     branche: p.branche,
     sousBranche: p.sousBranche,
     typePaiement: canal === "orange_money" ? "ORANGE_MONEY" : p.typePaiement,

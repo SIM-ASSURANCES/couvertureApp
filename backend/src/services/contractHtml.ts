@@ -44,12 +44,6 @@ export interface ContratAccident {
   prenom?: string | null;
   telephone: string;
   dateNaissance?: string | null;
-  orange?: boolean;
-  /** Accidents Orange : durée du contrat affichée au client. */
-  dureeContrat?: string | null;
-  profession?: string | null;
-  ville?: string | null;
-  commune?: string | null;
   montant: number;
   capitalGaranti: number;
   signature?: string | null;
@@ -88,9 +82,6 @@ export interface ContratRelaxMotoAuto {
 }
 
 export interface ContratRelaxVoyage {
-  orange?: boolean;
-  /** Produits Orange : durée affichée au client (remplace la date d'échéance sur le Voyage). */
-  dureeContrat?: string | null;
   numeroPolice: string;
   partenaire: string;
   dateDebut: string;
@@ -219,10 +210,6 @@ export interface ContratSecurhomeIncendie {
   telephone: string;
   nombrePieces: number;
   statutOccupation?: "proprietaire" | "locataire" | null;
-  orange?: boolean;
-  /** Incendie Orange : durée du contrat affichée au client. */
-  dureeContrat?: string | null;
-  typeConstruction?: string | null;
   referenceCIE?: string | null;
   referenceSODECI?: string | null;
   lieuHabitation?: string | null;
@@ -409,7 +396,7 @@ export interface ContratCoupsdurs {
   signature?: string | null;
 }
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -418,12 +405,12 @@ function esc(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
+export const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 /** « Prime TTC mensuelle/annuelle » quand la périodicité a été choisie (produits Dommages), sinon « Prime TTC ». */
 const libellePrimeTtc = (p?: "annuel" | "mensuel") =>
   p === "mensuel" ? "Prime TTC mensuelle" : p === "annuel" ? "Prime TTC annuelle" : "Prime TTC";
-const dfr = (s?: string | null) => (s ? new Date(s).toLocaleDateString("fr-FR") : "—");
-const val = (s?: string | number | null) =>
+export const dfr = (s?: string | null) => (s ? new Date(s).toLocaleDateString("fr-FR") : "—");
+export const val =(s?: string | number | null) =>
   s === null || s === undefined || s === "" ? "—" : esc(String(s));
 export const sansParentheses = (s: string) => s.replace(/\s*\([^)]*\)/g, "").trim();
 
@@ -432,14 +419,9 @@ export const sansParentheses = (s: string) => s.replace(/\s*\([^)]*\)/g, "").tri
  * souscription (nom + téléphone) quand elle existe, « L'Assuré » pour les contrats
  * d'avant le 2026-10-29 ou sans garantie Décès.
  */
-function celluleBeneficiaire(b?: { nom: string; telephone: string } | null): string {
+export function celluleBeneficiaire(b?: { nom: string; telephone: string } | null): string {
   if (!b) return `<td class="k">Bénéficiaire</td><td>L'Assuré</td>`;
   return `<td class="k">Bénéficiaire (décès)</td><td>${esc(b.nom)}${b.telephone ? ` — ${esc(b.telephone)}` : ""}</td>`;
-}
-
-/** Ligne « Durée du contrat » (produits Orange) ; vide pour les autres contrats. */
-function ligneDuree(duree?: string | null): string {
-  return duree ? `<tr><td class="k">Durée du contrat</td><td colspan="3">${val(duree)}</td></tr>` : "";
 }
 
 function pieceLabel(t?: string | null) {
@@ -518,7 +500,7 @@ const CSS = `
  * `logoImf` (data URL ou https, relu en base) s'il est fourni ; `undefined` = logo RCMEC historique ;
  * `null` = aucun (IMF sans logo). Toujours échappé avant interpolation dans l'attribut src.
  */
-function header(numeroPolice: string, avecLogoImf = false, logoImf?: string | null) {
+export function header(numeroPolice: string, avecLogoImf = false, logoImf?: string | null) {
   const logo = !avecLogoImf
     ? ""
     : logoImf === undefined
@@ -535,14 +517,14 @@ function header(numeroPolice: string, avecLogoImf = false, logoImf?: string | nu
   </div>`;
 }
 
-const RECLAMATION = `<div class="note" style="font-weight:bold;font-style:italic;">
+export const RECLAMATION = `<div class="note" style="font-weight:bold;font-style:italic;">
   Toute réclamation relative à l'exécution du contrat doit être adressée à « SIM ASSURANCES CÔTE D'IVOIRE »
   (courrier contre décharge, e-mail : info@simassurances.com, ou tout autre moyen faisant foi). La réclamation est gratuite ;
   une réponse est apportée sous cinq (05) jours ouvrés. En cas d'insatisfaction, le client peut saisir gratuitement
   l'OQSF-CI (www.oqsf.ci) ou la Médiation de l'Assurance (www.mediationassuranceci.net).
 </div>`;
 
-function signatures(sig?: string | null) {
+export function signatures(sig?: string | null) {
   // `sig` est censée être une data URL image, mais provient in fine d'une
   // requête publique (voir contrats.ts) — toujours échappée avant interpolation
   // dans l'attribut src, pour ne jamais permettre une sortie d'attribut HTML.
@@ -560,7 +542,7 @@ function signatures(sig?: string | null) {
  * historique `frontend/public/cg-<cle>.html`, de sorte que les contrats
  * restent inchangés tant que rien n'a été saisi.
  */
-async function loadCG(cle: string, fichierRepli = `cg-${cle}.html`): Promise<string> {
+export async function loadCG(cle: string, fichierRepli = `cg-${cle}.html`): Promise<string> {
   try {
     const saisie = await prisma.conditionsGenerales.findUnique({ where: { cle } });
     if (saisie?.contenuHtml.trim()) return saisie.contenuHtml;
@@ -582,8 +564,8 @@ async function loadCG(cle: string, fichierRepli = `cg-${cle}.html`): Promise<str
  * famille Accidents, faute de fichier statique dédié.
  */
 export const CLES_CONDITIONS_GENERALES = [
-  { cle: "accident", libelle: "Accidents (Accidents historique, RelaxAccidents Frais Médicaux)" },
-  { cle: "incendie", libelle: "Dommages (Incendie, SecurHome+, SecurPro, SecurStock)" },
+  { cle: "accident", libelle: "Accidents (Accidents historique, RelaxAccidents Frais Médicaux, Accidents Orange)" },
+  { cle: "incendie", libelle: "Dommages (Incendie, SecurHome+, SecurPro, SecurStock, Incendie Habitation Orange)" },
   { cle: "relaxmoto", libelle: "RelaxMoto / RelaxAuto" },
   { cle: "relaxvoyage", libelle: "RelaxVoyage" },
   { cle: "relaxaccidents", libelle: "RelaxAccidents générale" },
@@ -608,7 +590,7 @@ async function loadCGSaisies(cle: string): Promise<string | null> {
   }
 }
 
-function document_(title: string, inner: string): string {
+export function document_(title: string, inner: string): string {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>${CSS}</style></head><body>${inner}</body></html>`;
 }
@@ -654,21 +636,19 @@ export async function renderContratIncendie(c: ContratIncendie): Promise<string>
 export async function renderContratAccident(c: ContratAccident): Promise<string> {
   const cp = `
   ${header(c.numeroPolice)}
-  <h1>Bulletin de souscription — ${c.orange ? "ACCIDENTS FRAIS MÉDICAUX" : "RELAXACCIDENTS"}</h1>
+  <h1>Bulletin de souscription — RELAXACCIDENTS</h1>
   <div class="sub">Assurance Accidents · Distribué via ${val(c.partenaire)}</div>
 
   <h2>Conditions Particulières</h2>
   <table>
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
     <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
-    ${ligneDuree(c.dureeContrat)}
     <tr><td class="k">Prime TTC</td><td>${fcfa(c.montant)}</td>${celluleBeneficiaire(c.beneficiaire)}</tr>
   </table>
 
   <table>
     <tr><td class="k">Souscripteur / Assuré</td><td>${val(c.prenom)} ${val(c.nom)}</td><td class="k">Contact</td><td>${val(c.telephone)}</td></tr>
     <tr><td class="k">Date de naissance</td><td>${dfr(c.dateNaissance)}</td><td class="k">Frais médicaux &amp; pharmaceutiques</td><td>${fcfa(c.capitalGaranti)}</td></tr>
-    ${c.orange ? `<tr><td class="k">Profession</td><td>${val(c.profession)}</td><td class="k">Lieu d'habitation</td><td>${val([c.ville, c.commune].filter(Boolean).join(", "))}</td></tr>` : ""}
     ${c.capitalDeces ? `<tr><td class="k">Décès</td><td>${fcfa(c.capitalDeces)}</td><td class="k"></td><td></td></tr>` : ""}
   </table>
 
@@ -687,7 +667,7 @@ export async function renderContratAccident(c: ContratAccident): Promise<string>
     les Conditions Générales police RELAXACCIDENTS (MFB/DGTCP/DA/N° 01507 du 19 JUIN 2025) et les présentes Conditions Particulières.
     <br/><br/>
     <b>En cas de sinistre :</b> le déclarer à SIM ASSURANCES (e-mail info@simassurances.com, 08 BP M4141 ABIDJAN 08,
-    ou tél/WhatsApp 07 99 44 57 57), muni de la CNI, des ordonnances et factures médicales et du numéro ${c.orange ? "Orange Money" : "Wave"}.
+    ou tél/WhatsApp 07 99 44 57 57), muni de la CNI, des ordonnances et factures médicales et du numéro Wave.
     Le paiement intervient sous 10 jours maximum après réception des pièces.
     Le souscripteur reconnaît avoir pris connaissance des Conditions Générales RELAXACCIDENTS.
   </div>
@@ -782,18 +762,13 @@ export async function renderContratRelaxVoyage(c: ContratRelaxVoyage): Promise<s
   const trajet = [c.lieuDepart, c.lieuArrivee].filter(Boolean).join(" → ");
   const cp = `
   ${header(c.numeroPolice)}
-  <h1>Bulletin de souscription — ${c.orange ? "ASSURANCE VOYAGE" : "RELAXVOYAGE"}</h1>
+  <h1>Bulletin de souscription — RELAXVOYAGE</h1>
   <div class="sub">Assurance Voyage · Distribué via ${val(c.partenaire)}</div>
 
   <h2>Conditions Particulières</h2>
   <table>
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
-    <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td>${
-      // Voyage Orange : le client lit « durée du trajet », pas l'échéance système (24 h après le départ).
-      c.dureeContrat
-        ? `<td class="k">Durée du contrat</td><td>${val(c.dureeContrat)}</td>`
-        : `<td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td>`
-    }</tr>
+    <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
     <tr><td class="k">Prime TTC</td><td>${fcfa(c.montant)}</td>${celluleBeneficiaire(c.beneficiaire)}</tr>
   </table>
 
@@ -1048,46 +1023,37 @@ export async function renderContratSecurMoto(c: ContratSecurMoto): Promise<strin
 export async function renderContratSecurhomeIncendie(c: ContratSecurhomeIncendie): Promise<string> {
   const cp = `
   ${header(c.numeroPolice)}
-  <h1>Bulletin de souscription — ${c.orange ? "FORFAIT INCENDIE HABITATION" : "SECURHOME"}</h1>
+  <h1>Bulletin de souscription — SECURHOME</h1>
   <div class="sub">Assurance Incendie Habitation · Distribué via ${val(c.partenaire)}</div>
 
   <h2>Conditions Particulières</h2>
   <table>
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
     <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
-    ${ligneDuree(c.dureeContrat)}
     <tr><td class="k">${libellePrimeTtc(c.periodicite)}</td><td>${fcfa(c.montant)}</td><td class="k">Capital garanti</td><td>${fcfa(c.capitalGaranti)}</td></tr>
   </table>
 
   <table>
     <tr><td class="k">Souscripteur / Assuré</td><td>${val(c.prenom)} ${val(c.nom)}</td><td class="k">Contact</td><td>${val(c.telephone)}</td></tr>
-    ${
-      c.orange
-        ? `<tr><td class="k">Type de construction</td><td>${val(c.typeConstruction)}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>`
-        : `<tr><td class="k">Statut</td><td>${c.statutOccupation === "locataire" ? "Locataire" : "Propriétaire"}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>`
-    }
-    ${c.referenceCIE ? `<tr><td class="k">${c.orange ? "Référence CIE/SODECI" : "Référence CIE"}</td><td colspan="3">${val(c.referenceCIE)}</td></tr>` : ""}
+    <tr><td class="k">Statut</td><td>${c.statutOccupation === "locataire" ? "Locataire" : "Propriétaire"}</td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>
+    ${c.referenceCIE ? `<tr><td class="k">Référence CIE</td><td colspan="3">${val(c.referenceCIE)}</td></tr>` : ""}
     ${ligneLogement(c)}
   </table>
 
   <div class="note">
-    ${
-      c.orange
-        ? `<b>Garantie selon le barème Orange X SIM Assurances :</b> incendie de l'habitation déclarée, pour un capital forfaitaire de ${fcfa(c.capitalGaranti)}.`
-        : `Le présent contrat conclu entre le Souscripteur (ci-dessus) et SIM ASSURANCES CI (l'Assureur) est constitué par
+    Le présent contrat conclu entre le Souscripteur (ci-dessus) et SIM ASSURANCES CI (l'Assureur) est constitué par
     les Conditions Générales SECURDOMMAGE (MFB/DGTCP/DA/N° 01498 du 19 JUIN 2025) et le présent bulletin de souscription.
     <br/><br/>
     <b>Risques garantis :</b> Incendie / Explosion de l'habitation désignée. <b>Ne sont pas couvertes</b> les constructions
     en bois et le changement de domicile en cours de contrat. <b>Indemnisation :</b> <b>montant forfaitaire de ${fcfa(c.capitalGaranti)}</b>
     (SIM ASSURANCES pourra recourir à un expert pour la validation du montant à payer).
-    Le souscripteur reconnaît avoir pris connaissance des Conditions Générales SECURDOMMAGE.`
-    }
+    Le souscripteur reconnaît avoir pris connaissance des Conditions Générales SECURDOMMAGE.
   </div>
   ${RECLAMATION}
   ${signatures(c.signature)}`;
 
-  const cg = c.orange ? "" : await loadCG("incendie");
-  const cgSection = cg ? `<div class="pagebreak"></div><h2>Conditions Générales — SECURDOMMAGE</h2><div class="cg">${cg}</div>` : "";
+  const cg = await loadCG("incendie");
+  const cgSection = `<div class="pagebreak"></div><h2>Conditions Générales — SECURDOMMAGE</h2><div class="cg">${cg}</div>`;
   return document_(`Contrat ${c.numeroPolice}`, cp + cgSection);
 }
 
