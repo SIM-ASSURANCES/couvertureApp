@@ -39,6 +39,24 @@ const formuleCatalogue = {
     capitalGaranti: { type: "integer" },
     cycleFacturation: { type: ["string", "null"] },
     garanties: {},
+    dureeContrat: { type: "string", description: "Clé Orange Money : durée du contrat à afficher avec les garanties." },
+    decompositionPrime: {
+      type: ["object", "null"],
+      description: "Clé Orange Money : décomposition de la prime TTC (Incendie et Voyage ; null pour Accidents).",
+      properties: { primeNette: { type: "integer" }, accessoires: { type: "integer" }, taxes: { type: "integer" } },
+    },
+  },
+};
+
+/** Textes à afficher au client pour un produit Orange (catalogue, fiche produit et devis). */
+const affichageOrange = {
+  accroche: { type: "string", description: "Clé Orange Money : message à afficher juste après les garanties." },
+  mentionGaranties: { type: "string", description: "Clé Orange Money : condition à afficher sous les garanties (Incendie : 10 ampères maximum)." },
+  confirmationConstruction: { type: "string", description: "orange_incendie_habitation : libellé de la case à cocher obligatoire (formulaire.confirmeConstructionAssurable)." },
+  dureeParProfession: {
+    type: "object",
+    additionalProperties: { type: "string" },
+    description: "orange_accidents_frais_medicaux : durée à afficher sous le champ Profession (clés livreur, moto_taxi, autre) à la place de dureeContrat.",
   },
 };
 
@@ -57,6 +75,7 @@ const produitCatalogue = {
     souscriptionApi: { type: "boolean", description: "Indique si la souscription est disponible via cette clé." },
     moyenPaiement: { type: ["string", "null"], enum: ["orange_money", null] },
     formulaire: { type: ["string", "null"], description: "Pour la clé Orange Money : accidents, incendie_habitation ou voyage." },
+    ...affichageOrange,
     formules: { type: "array", items: formuleCatalogue },
   },
 };
@@ -245,6 +264,9 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     primeHT: { type: "integer" },
                     capitalGaranti: { type: "integer" },
                     garanties: {},
+                    dureeContrat: formuleCatalogue.properties.dureeContrat,
+                    decompositionPrime: formuleCatalogue.properties.decompositionPrime,
+                    ...affichageOrange,
                     priseEffet,
                     commissionApi,
                   },
@@ -402,6 +424,10 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     montantAReverser: { type: "integer" },
                     echeanceId: { type: ["string", "null"] },
                     priseEffet,
+                    moyenPaiement: { type: "string", description: "Clé Orange Money : orange_money." },
+                    paiementUrlEndpoint: { type: "string", description: "Clé Orange Money : route à appeler pour payer." },
+                    dureeContrat: formuleCatalogue.properties.dureeContrat,
+                    garanties: {},
                   },
                 }),
               },
@@ -437,6 +463,11 @@ export const openapiPartnerV1: Record<string, unknown> = {
                         sexe: { type: ["string", "null"] },
                         dateNaissance: { type: ["string", "null"], format: "date-time" },
                         garanties: {},
+                        dureeContrat: formuleCatalogue.properties.dureeContrat,
+                        telechargements: {
+                          type: ["object", "null"],
+                          description: "Liens des documents une fois la souscription confirmée ; carteUrl absent pour orange_incendie_habitation et orange_voyage.",
+                        },
                         documents: {
                           type: "array",
                           items: {

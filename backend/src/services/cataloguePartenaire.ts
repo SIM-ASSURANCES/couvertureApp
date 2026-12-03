@@ -7,7 +7,8 @@ import {
   estProduitOrange,
   garantiesVoyageOrangePourPrime,
   PRODUITS_API_ORANGE,
-  textesProduitOrange,
+  affichageProduitOrange,
+  decompositionDuTarif,
 } from "./partnerOrangeProducts.js";
 
 // =====================================================================
@@ -100,6 +101,8 @@ export type FormuleCatalogue = {
   garanties: unknown;
   /** Produits Orange : durée du contrat à afficher au client. */
   dureeContrat?: string;
+  /** Produits Orange Incendie et Voyage : prime nette, accessoires et taxes (null sinon). */
+  decompositionPrime?: { primeNette: number; accessoires: number; taxes: number } | null;
 };
 
 export type ProduitCatalogue = {
@@ -107,6 +110,8 @@ export type ProduitCatalogue = {
   libelle: string;
   accroche?: string;
   mentionGaranties?: string;
+  confirmationConstruction?: string;
+  dureeParProfession?: Record<string, string>;
   branche: string;
   sousBranche: string | null;
   typePaiement: string;
@@ -201,8 +206,8 @@ export async function catalogueDuPartenaire(
   return produits.map((p) => ({
     code: p.code,
     libelle: p.libelle,
-    // Produits Orange : mention sous les garanties puis accroche, à afficher au client juste après elles.
-    ...textesProduitOrange(p.code),
+    // Produits Orange : textes à afficher au client (voir affichageProduitOrange).
+    ...affichageProduitOrange(p.code),
     branche: p.branche,
     sousBranche: p.sousBranche,
     typePaiement: canal === "orange_money" ? "ORANGE_MONEY" : p.typePaiement,
@@ -227,7 +232,9 @@ export async function catalogueDuPartenaire(
       capitalGaranti: t.capitalGaranti,
       cycleFacturation: t.libelleVariante,
       // Produits Orange : texte à afficher au client avec les garanties.
-      ...(estProduitOrange(p.code) ? { dureeContrat: dureeContratOrangeAffichee(p.code)! } : {}),
+      ...(estProduitOrange(p.code)
+        ? { dureeContrat: dureeContratOrangeAffichee(p.code)!, decompositionPrime: decompositionDuTarif(t) }
+        : {}),
       garanties:
         p.code === PRODUITS_API_ORANGE.VOYAGE
           ? garantiesVoyageOrangePourPrime(t.prime, t.donneesSpecifiques)

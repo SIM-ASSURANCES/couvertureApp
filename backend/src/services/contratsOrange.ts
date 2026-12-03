@@ -17,6 +17,7 @@ import {
 } from "./contractHtml.js";
 import {
   CONFIRMATION_CONSTRUCTION_INCENDIE,
+  decompositionDuTarif,
   dureeContratOrangeAffichee,
   MENTION_AMPERAGE_INCENDIE,
   PRODUITS_API_ORANGE,
@@ -108,9 +109,7 @@ async function decompositionDeLaPrime(s: Souscription): Promise<Decomposition> {
     where: { produitId: s.produitId, prime: s.montantPrime },
     select: { primeHT: true, fg: true, taxes: true },
   });
-  if (tarif?.primeHT == null || tarif.fg == null || tarif.taxes == null) return null;
-  if (tarif.primeHT + tarif.fg + tarif.taxes !== s.montantPrime) return null;
-  return { primeNette: tarif.primeHT, accessoires: tarif.fg, taxes: tarif.taxes };
+  return tarif ? decompositionDuTarif({ prime: s.montantPrime, ...tarif }) : null;
 }
 
 export type ContratOrange = ContratAccidentOrange | ContratIncendieOrange | ContratVoyageOrange;

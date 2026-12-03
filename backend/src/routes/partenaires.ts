@@ -21,12 +21,11 @@ import { SANS_IMAGES_HISTORIQUE } from "../services/allegement.js";
 import { orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
 import {
   CODES_PRODUITS_API_ORANGE,
-  CONFIRMATION_CONSTRUCTION_INCENDIE,
+  affichageProduitOrange,
   dureeContratOrangeAffichee,
   garantiesVoyageOrangePourPrime,
   libelleBagagesOrange,
   PRODUITS_API_ORANGE,
-  textesProduitOrange,
 } from "../services/partnerOrangeProducts.js";
 
 export const partenairesRouter = Router();
@@ -100,16 +99,8 @@ partenairesRouter.get(
     res.json({
       produits: produits.map((produit) => ({
         code: produit.code,
-        ...textesProduitOrange(produit.code),
-        ...(produit.code === PRODUITS_API_ORANGE.INCENDIE ? { confirmationConstruction: CONFIRMATION_CONSTRUCTION_INCENDIE } : {}),
-        // Accidents : la durée dépend de la profession et s'affiche sous ce champ, pas avec les garanties.
-        ...(produit.code === PRODUITS_API_ORANGE.ACCIDENTS
-          ? {
-              dureeParProfession: Object.fromEntries(
-                ["livreur", "moto_taxi", "autre"].map((p) => [p, dureeContratOrangeAffichee(produit.code, p)])
-              ),
-            }
-          : {}),
+        // Mêmes textes que l'API : accroche, mention, case à cocher, durée par profession.
+        ...affichageProduitOrange(produit.code),
         formules: produit.tarifs.map((tarif) => ({
           id: tarif.libelleVariante ?? String(tarif.prime),
           prime: tarif.prime,

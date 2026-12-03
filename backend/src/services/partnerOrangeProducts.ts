@@ -100,6 +100,43 @@ export function textesProduitOrange(code: string): { accroche?: string; mentionG
   return {};
 }
 
+/**
+ * Tout ce qu'un écran de souscription doit afficher pour un produit Orange, en plus des garanties.
+ * Source unique de l'aperçu admin ET de l'API (catalogue, devis) : un texte ajouté ici arrive aux deux.
+ */
+export function affichageProduitOrange(code: string): {
+  accroche?: string;
+  mentionGaranties?: string;
+  /** Incendie : texte de la case à cocher (formulaire.confirmeConstructionAssurable). */
+  confirmationConstruction?: string;
+  /** Accidents : durée à afficher sous le champ Profession. */
+  dureeParProfession?: Record<string, string>;
+} {
+  return {
+    ...textesProduitOrange(code),
+    ...(code === PRODUITS_API_ORANGE.INCENDIE ? { confirmationConstruction: CONFIRMATION_CONSTRUCTION_INCENDIE } : {}),
+    ...(code === PRODUITS_API_ORANGE.ACCIDENTS
+      ? {
+          dureeParProfession: Object.fromEntries(
+            ["livreur", "moto_taxi", "autre"].map((p) => [p, `${dureeAccidentsOrangeMois(p)} mois`])
+          ),
+        }
+      : {}),
+  };
+}
+
+/** Décomposition d'un tarif, ou `null` si elle est incomplète ou ne retombe pas sur la prime TTC. */
+export function decompositionDuTarif(tarif: {
+  prime: number;
+  primeHT: number | null;
+  fg: number | null;
+  taxes: number | null;
+}): { primeNette: number; accessoires: number; taxes: number } | null {
+  const { prime, primeHT, fg, taxes } = tarif;
+  if (primeHT == null || fg == null || taxes == null || primeHT + fg + taxes !== prime) return null;
+  return { primeNette: primeHT, accessoires: fg, taxes };
+}
+
 /** Case à cocher qui remplace le type de construction (2026-12-03), reprise telle quelle au contrat. */
 export const CONFIRMATION_CONSTRUCTION_INCENDIE =
   "Je confirme que la maison n'est pas construite en bois et n'a pas de toiture en paille ou en plastique.";

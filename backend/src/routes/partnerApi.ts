@@ -30,6 +30,8 @@ import { confirmerEcheance } from "../services/paiementWave.js";
 import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney } from "../services/paiementOrangeMoney.js";
 import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
 import {
+  affichageProduitOrange,
+  decompositionDuTarif,
   CODES_PRODUITS_API_ORANGE,
   CONFIRMATION_CONSTRUCTION_INCENDIE,
   dureeAccidentsOrangeMois,
@@ -356,7 +358,13 @@ partnerApiRouter.post(
       primeUnitaire: tarif.prime,
       primeHT,
       capitalGaranti: tarif.capitalGaranti,
-      ...(estProduitOrange(produit.code) ? { dureeContrat: dureeContratOrangeAffichee(produit.code) } : {}),
+      ...(estProduitOrange(produit.code)
+        ? {
+            dureeContrat: dureeContratOrangeAffichee(produit.code),
+            decompositionPrime: decompositionDuTarif(tarif),
+            ...affichageProduitOrange(produit.code),
+          }
+        : {}),
       garanties:
         produit.code === PRODUITS_API_ORANGE.VOYAGE
           ? garantiesVoyageOrangePourPrime(tarif.prime, tarif.donneesSpecifiques)
@@ -1870,6 +1878,11 @@ partnerApiRouter.get(
   })
 );
 
+/** Route qui confirme le paiement selon la clé : la clé Orange ne peut pas utiliser confirmer-paiement. */
+function routeDePaiement(req: PartnerRequest): string {
+  return `POST /v1/souscriptions/:id/${req.partner!.canal === "orange_money" ? "paiement-orange-money" : "confirmer-paiement"}`;
+}
+
 /**
  * Contrat PDF — même document que celui de l'espace admin / client, construit côté serveur à partir de
  * la base seule (routes/contrats.ts::genererPdfContrat). Disponible dès que la souscription est confirmée.
@@ -1889,7 +1902,7 @@ partnerApiRouter.get(
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
     if (s.waveStatut !== "confirme") {
-      return apiError(res, 409, "souscription_non_confirmee", "Le contrat est disponible après la confirmation du paiement (POST /v1/souscriptions/:id/confirmer-paiement).");
+      return apiError(res, 409, "souscription_non_confirmee", `Le contrat est disponible après la confirmation du paiement (${routeDePaiement(req)}).`);
     }
     const type = typeContratDuProduit(s.produit.code);
     const resultat = type ? await genererPdfContrat(type, s.id) : null;
@@ -1971,7 +1984,7 @@ partnerApiRouter.get(
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
     const factures = await facturesDeLaSouscription(s.id);
     if (factures.length === 0) {
-      return apiError(res, 409, "souscription_non_confirmee", "La facture est émise après la confirmation du paiement (POST /v1/souscriptions/:id/confirmer-paiement).");
+      return apiError(res, 409, "souscription_non_confirmee", `La facture est émise après la confirmation du paiement (${routeDePaiement(req)}).`);
     }
     // Un paiementId d'une autre souscription est refusé comme inconnu : ne pas révéler quels identifiants existent.
     const cible = paiementId ? factures.find((f) => f.id === paiementId) : factures[0];
