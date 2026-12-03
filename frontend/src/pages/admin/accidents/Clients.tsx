@@ -10,6 +10,14 @@ import PhotoCarteModal from "../../../components/PhotoCarteModal";
 import AccesClientModal from "../../../components/AccesClientModal";
 import PhotosClientModal from "../../../components/PhotosClientModal";
 import ActionsDocumentsClient from "../../../components/ActionsDocumentsClient";
+import {
+  BadgeCarteNovelia,
+  PanneauCarteNovelia,
+  messageResultat,
+  synchronisationPermise,
+  synchroniserCarteNovelia,
+  type EtatCarteNovelia,
+} from "../../../components/CarteNovelia";
 
 interface SouscriptionAssurancesAccidents {
   id: string;
@@ -26,6 +34,8 @@ interface SouscriptionAssurancesAccidents {
   numeroPolice?: string | null;
   // N° de police attribué par NOVELIA à la synchronisation de la carte de prise en charge.
   numeroPoliceNovelia?: string | null;
+  // Suivi de la carte NOVELIA ; null pour un produit sans carte NOVELIA.
+  carteNovelia?: EtatCarteNovelia | null;
   partenaireNom: string;
   partenaireResponsable?: string | null;
   produit: { code: string; libelle: string };
@@ -64,22 +74,47 @@ export default function AssurancesAccidentsClients() {
   const [detailFor, setDetailFor] = useState<SouscriptionAssurancesAccidents | null>(null);
   const [recherche, setRecherche] = useState("");
   const [verifId, setVerifId] = useState("");
+  const [filtreCarte, setFiltreCarte] = useState("");
+  const [syncId, setSyncId] = useState("");
 
   // Audit perf 2026-09-11 : recalculé seulement quand data/recherche changent,
   // pas à chaque render (refresh silencieux 30s, toast, etc.).
   const donneesFiltrees = useMemo(() => {
     const q = recherche.trim().toLowerCase();
-    if (!q) return data ?? [];
-    return (data ?? []).filter((c) =>
+    const parCarte = (data ?? []).filter((c) => !filtreCarte || c.carteNovelia?.etat === filtreCarte);
+    if (!q) return parCarte;
+    return parCarte.filter((c) =>
       [c.nom, c.prenom, c.telephone, c.clientIdentifiant, c.numeroPolice, c.numeroPoliceNovelia, c.partenaireNom, c.produit.libelle]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
-  }, [data, recherche]);
+  }, [data, recherche, filtreCarte]);
+
+  const nombreEchecs = useMemo(() => (data ?? []).filter((c) => c.carteNovelia?.etat === "echec").length, [data]);
 
   function notify(m: string) {
     setToast(m);
     setTimeout(() => setToast(""), 3000);
+  }
+
+  function carteMiseAJour(id: string, carteNovelia: EtatCarteNovelia) {
+    setDetailFor((d) => (d && d.id === id ? { ...d, carteNovelia, numeroPoliceNovelia: carteNovelia.numeroPolice } : d));
+    reload();
+  }
+
+  async function synchroniser(c: SouscriptionAssurancesAccidents) {
+    if (!c.carteNovelia) return;
+    setSyncId(c.id);
+    try {
+      const etat = await synchroniserCarteNovelia(c.id, c.carteNovelia);
+      if (!etat) return;
+      notify(messageResultat(etat));
+      carteMiseAJour(c.id, etat);
+    } catch (err) {
+      notify((err as Error).message);
+    } finally {
+      setSyncId("");
+    }
   }
 
   async function remove(s: SouscriptionAssurancesAccidents) {
@@ -161,6 +196,14 @@ export default function AssurancesAccidentsClients() {
         noBody
         style={{ marginTop: 24 }}
         extra={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <select className="select" style={{ height: 40, width: 220 }} aria-label="Filtrer par carte Novelia" value={filtreCarte} onChange={(e) => setFiltreCarte(e.target.value)}>
+            <option value="">Toutes les cartes Novelia</option>
+            <option value="echec">En échec{nombreEchecs ? ` (${nombreEchecs})` : ""}</option>
+            <option value="en_attente">En attente</option>
+            <option value="non_envoyee">Non envoyées</option>
+            <option value="emise">Émises</option>
+          </select>
           <div style={{ position: "relative" }}>
             <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--text-2)" }} />
             <input
@@ -170,6 +213,7 @@ export default function AssurancesAccidentsClients() {
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
             />
+          </div>
           </div>
         }
       >
@@ -188,6 +232,7 @@ export default function AssurancesAccidentsClients() {
                   <th>Statut</th>
                   <th>N° police</th>
                   <th>N° police Novelia</th>
+                  <th>Carte Novelia</th>
                   <th>Date d'échéance</th>
                   <th>Renouvellement</th>
                   <th>Date d'effet</th>
@@ -208,6 +253,22 @@ export default function AssurancesAccidentsClients() {
                     <td>{waveBadge(c.waveStatut ?? "en_attente")}</td>
                     <td className="muted">{c.numeroPolice ?? "—"}</td>
                     <td className="muted" title="N° de police attribué par Novelia pour la carte de prise en charge">{c.numeroPoliceNovelia ?? "—"}</td>
+                    <td>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <BadgeCarteNovelia etat={c.carteNovelia} />
+                        {synchronisationPermise(c.carteNovelia, !!isSuper) && (
+                          <button
+                            className="btn btn-ghost"
+                            style={{ padding: "4px 8px", fontSize: 12, whiteSpace: "nowrap" }}
+                            title="Envoyer maintenant la souscription à Novelia pour obtenir la carte de prise en charge"
+                            disabled={syncId === c.id}
+                            onClick={() => void synchroniser(c)}
+                          >
+                            {syncId === c.id ? "Envoi…" : "Synchroniser"}
+                          </button>
+                        )}
+                      </div>
+                    </td>
                     <td className="muted"><EcheanceDate date={c.dateFin} /></td>
                     <td>{statutRenouvellement(c)}</td>
                     <td className="muted">{c.dateDebut ? fmtDate(c.dateDebut) : "—"}</td>
@@ -251,7 +312,7 @@ export default function AssurancesAccidentsClients() {
                   </tr>
                 ))}
                 {donneesFiltrees.length === 0 && (
-                  <tr><td colSpan={12}><div className="empty">{recherche ? "Aucun résultat pour cette recherche." : "Aucun client pour l'instant."}</div></td></tr>
+                  <tr><td colSpan={13}><div className="empty">{recherche || filtreCarte ? "Aucun résultat pour cette recherche." : "Aucun client pour l'instant."}</div></td></tr>
                 )}
               </tbody>
             </table>
@@ -305,6 +366,15 @@ export default function AssurancesAccidentsClients() {
                 <Camera size={15} /> Modifier la photo de la carte
               </button>
             )}
+            <PanneauCarteNovelia
+              key={detailFor.id}
+              souscriptionId={detailFor.id}
+              etat={detailFor.carteNovelia}
+              superAdmin={!!isSuper}
+              onChange={(etat) => carteMiseAJour(detailFor.id, etat)}
+              onNotify={notify}
+              onCorrige={reload}
+            />
             <ActionsDocumentsClient
               souscriptionId={detailFor.id}
               type={detailFor.produit.code}

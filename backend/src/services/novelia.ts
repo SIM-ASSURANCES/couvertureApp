@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import type { Carte, Document, Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
+import { lienClientRelax, messageCarteDisponible, sendSMS } from "./notify.js";
 
 // =====================================================================
 // Intégration NOVELIA (carte de prise en charge) — deux appels :
@@ -21,7 +22,7 @@ const NOVELIA_EMAIL = process.env.NOVELIA_EMAIL;
 const NOVELIA_PASSWORD = process.env.NOVELIA_PASSWORD;
 const TIMEOUT_REQUETE_MS = 15_000;
 
-function noveliaConfigure(): boolean {
+export function noveliaConfigure(): boolean {
   return !!(NOVELIA_EMAIL && NOVELIA_PASSWORD);
 }
 
@@ -112,9 +113,43 @@ export function offreNovelia(
   return offre;
 }
 
-/** Délais (minutes) avant la n-ième nouvelle tentative. Au-delà → abandon. */
+/**
+ * Relances après une panne (réseau, NOVELIA indisponible) : délais en minutes avant les premières
+ * tentatives, puis toutes les 6 h jusqu'à 3 jours (2026-12-03). Au-delà : abandon, l'admin reprend la
+ * main avec le bouton « Synchroniser ».
+ */
 const BACKOFF_MINUTES = [2, 10, 30, 120, 360];
-const DELAI_ABANDON_MS = 24 * 60 * 60 * 1000;
+const INTERVALLE_LONG_MINUTES = 360;
+const DELAI_ABANDON_MS = 72 * 60 * 60 * 1000;
+
+/** Débuts des messages enregistrés dans `Carte.syncDerniereErreur` : la cause d'un échec se relit ainsi. */
+const ECHEC_MANQUANTS = "Champs manquants pour NOVELIA";
+const ECHEC_REJET = "NOVELIA a rejeté la demande";
+const ECHEC_ILLISIBLE = "Réponse NOVELIA inattendue";
+
+/**
+ * - `donnees_manquantes` : rien n'a été envoyé ; corriger la fiche puis synchroniser.
+ * - `rejet` : NOVELIA a refusé ; un renvoi demande une confirmation.
+ * - `reponse_illisible` : NOVELIA a probablement DÉJÀ créé la police ; ne jamais renvoyer.
+ * - `panne` : réseau ou service indisponible ; renvoi sans risque particulier.
+ */
+export type CauseNovelia = "donnees_manquantes" | "rejet" | "reponse_illisible" | "panne";
+
+export function causeEchecNovelia(erreur: string | null | undefined): CauseNovelia | null {
+  if (!erreur) return null;
+  if (erreur.startsWith(ECHEC_MANQUANTS)) return "donnees_manquantes";
+  if (erreur.startsWith(ECHEC_REJET)) return "rejet";
+  if (erreur.startsWith(ECHEC_ILLISIBLE)) return "reponse_illisible";
+  return "panne";
+}
+
+/**
+ * Produits dont la carte de prise en charge est émise par NOVELIA. RelaxVoyage n'a pas de carte (aucun
+ * selfie collecté) même s'il figure dans la table des offres.
+ */
+export function produitAvecCarteNovelia(code: string): boolean {
+  return code !== "relaxvoyage" && !!OFFRE_PAR_PRODUIT[code];
+}
 
 function newNumeroCarte(): string {
   const year = new Date().getFullYear();
@@ -219,6 +254,9 @@ function construireDonneesCarte(
 ): { ok: true; donnees: DonneesSouscriptionNovelia } | { ok: false; manquants: string[] } {
   const pieceDoc = dernierDocument(s.documents, ["CNI", "Permis", "Passeport", "Autres"]);
   const selfieDoc = dernierDocument(s.documents, ["Selfie"]);
+  // Ventes de l'API partenaire : la pièce reçue est rangée dans `pieceIdentiteUrl`, sans document typé.
+  // NOVELIA ne reçoit que le type de pièce : « Autres » quand il n'est pas connu.
+  const typePiece: string | null = pieceDoc?.type ?? (s.pieceIdentiteUrl ? "Autres" : null);
 
   // Accidents Orange (2026-12-01) : civilité, numéro de pièce et adresse ne sont pas demandés, NOVELIA
   // reçoit « NA ». « NA » n'existe que dans cet envoi : en base les champs restent vides, pour que les
@@ -242,7 +280,7 @@ function construireDonneesCarte(
   if (!s.dateDebut) manquants.push("dateDebut");
   if (!s.dateFin) manquants.push("dateFin");
   if (!s.numeroPolice) manquants.push("numeroPolice");
-  if (!pieceDoc) manquants.push("pièce d'identité (CNI/Permis/Passeport)");
+  if (!typePiece) manquants.push("pièce d'identité (CNI/Permis/Passeport)");
   if (!selfieDoc) manquants.push("photo (selfie)");
   if (manquants.length > 0) return { ok: false, manquants };
 
@@ -263,7 +301,7 @@ function construireDonneesCarte(
       mobile: s.telephone,
       email: s.email || "",
       dateNaissance: formatDateNovelia(s.dateNaissance!),
-      piece: PIECE_NOVELIA[pieceDoc!.type] ?? pieceDoc!.type.toUpperCase(),
+      piece: PIECE_NOVELIA[typePiece!] ?? typePiece!.toUpperCase(),
       noPiece: noPiece!,
       photo: selfieDoc!.url,
     },
@@ -349,7 +387,7 @@ async function appellerSouscriptionNovelia(donnees: DonneesSouscriptionNovelia):
   // partiellement enregistré la demande).
   if (corps.hasError === true) {
     const message = extraireChaine(corps, ["statutMessage", "message", "error", "erreur"]) ?? texte.slice(0, 500);
-    return { ok: false, erreur: `NOVELIA a rejeté la demande : ${message}`, rejouable: false };
+    return { ok: false, erreur: `${ECHEC_REJET} : ${message}`, rejouable: false };
   }
 
   // La charge utile peut être imbriquée sous "data"/"resultat".
@@ -369,7 +407,7 @@ async function appellerSouscriptionNovelia(donnees: DonneesSouscriptionNovelia):
     // pour ajuster le mapping de clé manquant).
     return {
       ok: false,
-      erreur: `Réponse NOVELIA inattendue (champs introuvables) : ${texte.slice(0, 1500)}`,
+      erreur: `${ECHEC_ILLISIBLE} (champs introuvables) : ${texte.slice(0, 1500)}`,
       rejouable: false,
       partiel: {
         numeroPolice: numeroPolice ?? undefined,
@@ -416,11 +454,38 @@ export async function lienCarteNovelia(bordereau: string): Promise<string | null
 // ---- Cycle de synchronisation (création, renouvellement, retry) ----
 
 /**
- * Tente une synchronisation NOVELIA pour la carte donnée et met à jour son
- * statut. Ne fait rien si le produit n'est pas couvert (ne devrait pas
- * arriver : vérifié avant la création de la carte).
+ * Cartes dont l'envoi est en cours. Chaque envoi accepté crée une police chez NOVELIA : la relance
+ * automatique, l'activation et le bouton de l'admin ne doivent jamais envoyer la même carte en même
+ * temps. En mémoire : le backend tourne en un seul exemplaire.
  */
-async function synchroniserNovelia(carte: Carte): Promise<void> {
+const synchronisationsEnCours = new Set<string>();
+
+export function synchronisationEnCours(carteId: string): boolean {
+  return synchronisationsEnCours.has(carteId);
+}
+
+/**
+ * Tente une synchronisation NOVELIA pour une carte « en attente ». Relit la carte sous verrou : une carte
+ * déjà émise (ou abandonnée) entre-temps n'est pas renvoyée. `rattrapage` : reprise manuelle, le client
+ * est prévenu par SMS en cas de succès.
+ */
+export async function synchroniserNovelia(carteId: string, { rattrapage = false } = {}): Promise<void> {
+  if (synchronisationsEnCours.has(carteId)) return;
+  synchronisationsEnCours.add(carteId);
+  try {
+    const carte = await prisma.carte.findUnique({ where: { id: carteId } });
+    if (carte && carte.syncNovelia === "en_attente") await envoyerANovelia(carte, rattrapage);
+  } finally {
+    synchronisationsEnCours.delete(carteId);
+  }
+}
+
+/** Prévient le client qu'une carte retardée est enfin disponible (un SMS par carte rattrapée). */
+export async function annoncerCarteDisponible(telephone: string): Promise<void> {
+  await sendSMS(telephone, messageCarteDisponible(lienClientRelax())).catch((e) => console.error("[novelia] SMS carte disponible", e));
+}
+
+async function envoyerANovelia(carte: Carte, rattrapage: boolean): Promise<void> {
   const s = await prisma.souscription.findUnique({
     where: { id: carte.souscriptionId },
     include: { documents: true, produit: { select: { code: true } } },
@@ -436,7 +501,7 @@ async function synchroniserNovelia(carte: Carte): Promise<void> {
       where: { id: carte.id },
       data: {
         syncNovelia: "echec",
-        syncDerniereErreur: `Champs manquants pour NOVELIA : ${construction.manquants.join(", ")}`,
+        syncDerniereErreur: `${ECHEC_MANQUANTS} : ${construction.manquants.join(", ")}`,
         syncProchaineTentativeAt: null,
       },
     });
@@ -458,16 +523,15 @@ async function synchroniserNovelia(carte: Carte): Promise<void> {
         syncProchaineTentativeAt: null,
       },
     });
+    // SMS seulement si le client a attendu : un envoi réussi du premier coup est déjà couvert par le SMS d'activation.
+    if (rattrapage || carte.syncTentatives > 0 || carte.syncDerniereErreur) await annoncerCarteDisponible(s.telephone);
     return;
   }
 
   const tentatives = carte.syncTentatives + 1;
   const cycleDepuis = carte.syncCycleDepuis ?? carte.dateGeneration;
-  const abandon =
-    !resultat.rejouable ||
-    tentatives > BACKOFF_MINUTES.length ||
-    Date.now() - cycleDepuis.getTime() > DELAI_ABANDON_MS;
-  const delaiMin = BACKOFF_MINUTES[Math.min(tentatives - 1, BACKOFF_MINUTES.length - 1)];
+  const abandon = !resultat.rejouable || Date.now() - cycleDepuis.getTime() > DELAI_ABANDON_MS;
+  const delaiMin = BACKOFF_MINUTES[tentatives - 1] ?? INTERVALLE_LONG_MINUTES;
 
   await prisma.carte.update({
     where: { id: carte.id },
@@ -503,12 +567,17 @@ export async function genererCarte(souscriptionId: string): Promise<void> {
   });
   if (!s || !OFFRE_PAR_PRODUIT[s.produit.code]) return; // produit non couvert par NOVELIA
 
-  const carte = await prisma.carte.create({
-    data: { souscriptionId, numero: newNumeroCarte(), statut: "generee", syncCycleDepuis: new Date() },
-  });
+  const carte = await creerLigneCarte(souscriptionId);
 
   if (!noveliaConfigure()) return;
-  await synchroniserNovelia(carte).catch((e) => console.error("[novelia] genererCarte", e));
+  await synchroniserNovelia(carte.id).catch((e) => console.error("[novelia] genererCarte", e));
+}
+
+/** Ligne de suivi d'une carte, en attente d'envoi à NOVELIA. */
+export function creerLigneCarte(souscriptionId: string): Promise<Carte> {
+  return prisma.carte.create({
+    data: { souscriptionId, numero: newNumeroCarte(), statut: "generee", syncCycleDepuis: new Date() },
+  });
 }
 
 /**
@@ -555,7 +624,7 @@ export async function renouvelerCarte(
   });
 
   if (!noveliaConfigure()) return;
-  await synchroniserNovelia(carte).catch((e) => console.error("[novelia] renouvelerCarte", e));
+  await synchroniserNovelia(carte.id).catch((e) => console.error("[novelia] renouvelerCarte", e));
 }
 
 /**
@@ -575,6 +644,6 @@ export async function rejouerCartesNoveliaEnAttente(): Promise<void> {
     take: 50,
   });
   for (const carte of enAttente) {
-    await synchroniserNovelia(carte).catch((e) => console.error("[novelia] rejeu", e));
+    await synchroniserNovelia(carte.id).catch((e) => console.error("[novelia] rejeu", e));
   }
 }

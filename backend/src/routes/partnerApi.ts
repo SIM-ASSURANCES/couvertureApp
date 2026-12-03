@@ -859,6 +859,12 @@ partnerApiRouter.post(
         telephone: data.prospect.telephone,
         dateNaissance: data.prospect.dateNaissance ?? null,
         sexe: data.prospect.sexe ?? null,
+        // Informations exigées par NOVELIA pour la carte de prise en charge (conservées quand fournies).
+        civilite: data.prospect.civilite ?? null,
+        ville: data.prospect.ville ?? null,
+        commune: data.prospect.commune ?? null,
+        adresse: data.prospect.adresse ?? null,
+        numeroPieceIdentite: data.prospect.numeroPieceIdentite ?? null,
         montantPrime: prime,
         capitalGaranti: tarif.capitalGaranti,
         waveStatut: "en_attente",

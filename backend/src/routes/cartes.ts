@@ -1,12 +1,13 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { lireTokenOptionnel } from "../auth.js";
+import { lireLienCarte, lireTokenOptionnel, signerLienCarte } from "../auth.js";
 import { asyncHandler } from "../util.js";
 import { htmlToPng } from "../services/pdf.js";
 import { renderCarteHtml, CARTE_WIDTH, CARTE_HEIGHT, type CarteData } from "../services/carteHtml.js";
 import { SEXE_LABELS, garantieAffichee, resoudreDateNaissance } from "../services/carteRender.js";
-import { bordereauDepuisLien, lienCarteNovelia } from "../services/novelia.js";
+import { noveliaConfigure, produitAvecCarteNovelia } from "../services/novelia.js";
+import { bordereauEmis, telechargerFichierCarte } from "../services/carteNovelia.js";
 import { retourPaiementRecent } from "../services/retourPaiement.js";
 
 export const cartesRouter = Router();
@@ -88,6 +89,31 @@ async function autoriserAcces(
 
 const sanitizeFilename = (s: string) => s.replace(/[^a-zA-Z0-9-_]+/g, "-");
 
+const urlApplication = () => (process.env.APP_PUBLIC_URL || "http://localhost:5173").replace(/\/+$/, "");
+
+/** Carte NOVELIA, relayée par le serveur. Le jeton (10 min) est remis par POST /png après contrôle d'accès. */
+cartesRouter.get(
+  "/novelia/:jeton",
+  asyncHandler(async (req, res) => {
+    const souscriptionId = lireLienCarte(req.params.jeton);
+    if (!souscriptionId) {
+      return res.status(403).type("text/plain; charset=utf-8").send("Lien expiré. Relancez le téléchargement depuis l'application.");
+    }
+    const bordereau = await bordereauEmis(souscriptionId);
+    const fichier = bordereau ? await telechargerFichierCarte(bordereau) : null;
+    if (!fichier) {
+      return res.status(502).type("text/plain; charset=utf-8").send("NOVELIA est momentanément indisponible. Réessayez dans quelques minutes.");
+    }
+    // Un PDF ou une image s'affiche tel quel ; tout autre contenu venu de l'extérieur est isolé.
+    if (/^(application\/pdf|image\/)/.test(fichier.type)) res.removeHeader("Content-Security-Policy");
+    else res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("Content-Type", fichier.type);
+    res.setHeader("Content-Disposition", `inline; filename="carte-prise-en-charge.${fichier.extension}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(fichier.contenu);
+  })
+);
+
 /** Génère la carte virtuelle de prise en charge (PNG) — texte réel + photo du souscripteur. */
 cartesRouter.post(
   "/png",
@@ -144,17 +170,20 @@ cartesRouter.post(
       });
       if (!s || s.waveStatut !== "confirme") return res.status(404).json({ error: "Souscription non disponible" });
 
-      // Une fois la carte NOVELIA synchronisée, son lien de téléchargement
-      // remplace entièrement le PNG rendu localement (repli tant que la
-      // synchronisation n'a pas encore réussi — voir services/novelia.ts).
-      // Le lien est TOUJOURS reconstruit avec un jeton frais : celui figé à la
-      // souscription expire en ~45 min et renvoie ensuite un fichier vide.
-      const carteNovelia = await prisma.carte.findUnique({ where: { souscriptionId: s.id } });
-      if (carteNovelia?.lienTelechargement) {
-        const bordereau =
-          carteNovelia.noveliaBordereau ?? bordereauDepuisLien(carteNovelia.lienTelechargement);
-        const lien = bordereau ? await lienCarteNovelia(bordereau) : null;
-        return res.json({ lien: lien ?? carteNovelia.lienTelechargement });
+      // Produits à carte NOVELIA : jamais la carte du système à la place (2026-12-03). Sans NOVELIA
+      // configuré (poste de développement), le rendu local ci-dessous reste la seule carte possible.
+      if (noveliaConfigure() && produitAvecCarteNovelia(s.produit.code)) {
+        // Le lien pointe vers CE serveur : celui de NOVELIA porte le jeton du compte SIM.
+        if (await bordereauEmis(s.id)) {
+          return res.json({ lien: `${urlApplication()}/api/cartes/novelia/${signerLienCarte(s.id)}` });
+        }
+        return res.status(409).json({
+          error:
+            lireTokenOptionnel(req.headers.authorization)?.type === "admin"
+              ? "Carte NOVELIA non émise : voir son statut et le bouton « Synchroniser » dans Clients Accidents."
+              : "Votre carte de prise en charge est en cours d'émission. Réessayez dans quelques minutes ; en cas de retard, un SMS vous préviendra dès qu'elle sera disponible.",
+          code: "carte_novelia_en_attente",
+        });
       }
 
       const selfie = s.documents

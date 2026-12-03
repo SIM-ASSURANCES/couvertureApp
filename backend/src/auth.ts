@@ -66,6 +66,24 @@ export interface AuthUser {
   imfId?: string;
 }
 
+// Lien de téléchargement d'une carte NOVELIA : secret distinct de celui des sessions, pour qu'un lien
+// (visible dans l'historique du navigateur) ne puisse jamais servir de jeton de connexion.
+const SECRET_LIEN_CARTE = `${SECRET}|lien-carte-novelia`;
+
+export function signerLienCarte(souscriptionId: string): string {
+  return jwt.sign({ s: souscriptionId }, SECRET_LIEN_CARTE, { expiresIn: "10m", algorithm: JWT_ALGORITHM });
+}
+
+/** Identifiant de souscription porté par un lien de carte encore valide, sinon `null`. */
+export function lireLienCarte(jeton: string): string | null {
+  try {
+    const contenu = jwt.verify(jeton, SECRET_LIEN_CARTE, { algorithms: [JWT_ALGORITHM] }) as { s?: unknown };
+    return typeof contenu.s === "string" ? contenu.s : null;
+  } catch {
+    return null;
+  }
+}
+
 export function signToken(user: AuthUser): string {
   return jwt.sign(user, SECRET, { expiresIn: "12h", algorithm: JWT_ALGORITHM });
 }

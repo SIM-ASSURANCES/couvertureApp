@@ -122,6 +122,11 @@ export function lienClientRelax() {
   return `${BASE}/client/connexion`;
 }
 
+/** Carte de prise en charge enfin émise après un retard ou un échec NOVELIA (court : un seul SMS). */
+export function messageCarteDisponible(lien: string) {
+  return `SIM Assurances : votre carte de prise en charge est disponible dans votre espace client : ${lien}`;
+}
+
 export function lienFormulaire(produit: string, token: string) {
   return `${BASE}/s/${produit}/complement/${token}`;
 }

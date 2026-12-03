@@ -1,8 +1,15 @@
 import { produitsDeGestion, sousBrancheDeGestion } from "../services/sousBranches.js";
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { requireAuth, requireSuperAdminBranche, type AuthedRequest } from "../auth.js";
+import { estSuperAdminBranche, requireAuth, requireSuperAdminBranche, type AuthedRequest } from "../auth.js";
+import {
+  enregistrerReferences,
+  ErreurCarteNovelia,
+  etatCarteNovelia,
+  forcerSynchronisation,
+  type EtatCarteNovelia,
+} from "../services/carteNovelia.js";
 import { asyncHandler, toCsv, sendCsv } from "../util.js";
 import { logAction } from "../journal.js";
 import { SANS_IMAGES_GENERIQUE, SANS_LOURD_GENERIQUE, allegerJsonSouscription, avecDonneesAllegees } from "../services/allegement.js";
@@ -154,9 +161,10 @@ assurancesAccidentsRouter.get(
         partenaire: { select: { nomCommerce: true, nomResponsable: true } },
         produit: { select: { code: true, libelle: true } },
         client: { select: { identifiant: true } },
-        // N° de police attribué par NOVELIA à la synchronisation de la carte de
-        // prise en charge (distinct du n° de police SIM `numeroPolice`).
-        carte: { select: { numeroPoliceNovelia: true } },
+        // Suivi NOVELIA de la carte de prise en charge : n° de police NOVELIA (distinct
+        // du n° de police SIM `numeroPolice`) et état de la synchronisation. La ligne
+        // brute n'est jamais renvoyée (son lien porte un jeton NOVELIA).
+        carte: true,
       },
       orderBy: procheDeLecheance ? { dateFin: "asc" } : { createdAt: "desc" },
     });
@@ -170,9 +178,70 @@ assurancesAccidentsRouter.get(
         clientIdentifiant: r.client?.identifiant ?? null,
         client: undefined,
         numeroPoliceNovelia: r.carte?.numeroPoliceNovelia ?? null,
+        carteNovelia: etatCarteNovelia(
+          { waveStatut: r.waveStatut, dateFin: r.dateFin ? new Date(r.dateFin) : null, produit: r.produit },
+          r.carte
+        ),
         carte: undefined,
       }))
     );
+  })
+);
+
+// ─── Carte de prise en charge NOVELIA : reprise après un échec ───────────────
+// L'authentification et la branche sont exigées au montage (index.ts) : tout admin Accidents.
+
+async function souscriptionDeLaBranche(id: string): Promise<boolean> {
+  const s = await prisma.souscription.findFirst({ where: { id, produit: produitsDeGestion(SOUS_BRANCHE) }, select: { id: true } });
+  return !!s;
+}
+
+/** Exécute une action NOVELIA, la journalise (succès comme refus de NOVELIA) et renvoie le nouvel état. */
+async function actionCarteNovelia(
+  req: AuthedRequest,
+  res: Response,
+  action: string,
+  executer: () => Promise<EtatCarteNovelia>
+) {
+  if (!(await souscriptionDeLaBranche(req.params.id))) return res.status(404).json({ error: "Souscription introuvable" });
+  try {
+    const etat = await executer();
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "modification",
+      objetType: "carte_novelia",
+      objetId: req.params.id,
+      valeurApres: { action, etat: etat.etat, cause: etat.cause, numeroPoliceNovelia: etat.numeroPolice, bordereau: etat.bordereau },
+    });
+    res.json(etat);
+  } catch (e) {
+    if (e instanceof ErreurCarteNovelia) return res.status(e.status).json({ error: e.message, code: e.code });
+    throw e;
+  }
+}
+
+assurancesAccidentsRouter.post(
+  "/souscriptions/:id/carte-novelia/synchroniser",
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { confirmerRejet } = z.object({ confirmerRejet: z.boolean().default(false) }).parse(req.body ?? {});
+    await actionCarteNovelia(req, res, "synchronisation", () =>
+      forcerSynchronisation(req.params.id, { superAdmin: estSuperAdminBranche(req.user, "INCENDIE_ACCIDENT"), confirmerRejet })
+    );
+  })
+);
+
+assurancesAccidentsRouter.post(
+  "/souscriptions/:id/carte-novelia/references",
+  requireSuperAdminBranche("INCENDIE_ACCIDENT"),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const saisie = z
+      .object({
+        lienOuBordereau: z.string().trim().min(3).max(2000),
+        numeroPolice: z.string().trim().min(1).max(60),
+        numeroCarte: z.string().trim().max(60).optional(),
+      })
+      .parse(req.body ?? {});
+    await actionCarteNovelia(req, res, "saisie_references", () => enregistrerReferences(req.params.id, saisie));
   })
 );
 
