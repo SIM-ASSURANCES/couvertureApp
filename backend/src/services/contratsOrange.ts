@@ -51,6 +51,7 @@ type Commun = {
 
 export type ContratAccidentOrange = Commun & {
   gabaritOrange: "accidents";
+  effetApresCarence: string | null;
   sexe: string | null;
   dateNaissance: string | null;
   typePiece: string | null;
@@ -63,6 +64,7 @@ export type ContratAccidentOrange = Commun & {
 
 export type ContratIncendieOrange = Commun & {
   gabaritOrange: "incendie";
+  effetApresCarence: string | null;
   ville: string | null;
   commune: string | null;
   quartier: string | null;
@@ -102,6 +104,27 @@ function commun(s: Souscription, d: DonneesContratGenerique, codeProduit: string
     capitalGaranti: d.capitalGaranti,
     signature: d.signature,
   };
+}
+
+/**
+ * Date d'effet quand un délai de carence a réellement séparé le paiement de la prise d'effet ; `null`
+ * pour les ventes à effet immédiat (antérieures au 2026-12-03), dont le contrat ne doit pas l'annoncer.
+ */
+async function effetApresCarence(s: Souscription): Promise<string | null> {
+  if (!s.dateDebut) return null;
+  const paiement = await prisma.paiement.findFirst({
+    where: { souscriptionId: s.id, numeroEcheance: 1, estRenouvellement: false },
+    select: { datePaiement: true },
+  });
+  if (!paiement?.datePaiement) return null;
+  const heures = (s.dateDebut.getTime() - paiement.datePaiement.getTime()) / 3_600_000;
+  return heures >= 23 ? s.dateDebut.toISOString() : null;
+}
+
+function mentionCarence(effet: string | null): string {
+  if (!effet) return "";
+  const heure = new Date(effet).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return `<p><b>Délai de carence : 24 heures.</b> Les garanties sont accordées après un délai de carence de vingt-quatre (24) heures à compter du paiement de la prime, soit à partir du ${dfr(effet)} à ${heure}.</p>`;
 }
 
 async function decompositionDeLaPrime(s: Souscription): Promise<Decomposition> {
@@ -152,6 +175,7 @@ async function donneesContratAccidentOrange(
   return {
     ...commun(s, d, codeProduit),
     gabaritOrange: "accidents",
+    effetApresCarence: await effetApresCarence(s),
     sexe: s.sexe,
     dateNaissance: s.dateNaissance ? s.dateNaissance.toISOString() : null,
     typePiece: piece?.type ?? null,
@@ -172,6 +196,7 @@ async function donneesContratIncendieOrange(
   return {
     ...commun(s, d, codeProduit),
     gabaritOrange: "incendie",
+    effetApresCarence: await effetApresCarence(s),
     ville: s.ville,
     commune: s.commune,
     quartier: typeof donnees.quartier === "string" ? donnees.quartier : null,
@@ -243,6 +268,7 @@ async function renderContratAccidentOrange(c: ContratAccidentOrange): Promise<st
   <table class="quatre">
     <tr><td class="k">Frais médicaux &amp; pharmaceutiques</td><td>${fcfa(c.capitalGaranti)}</td><td class="k">Décès accidentel</td><td>${c.capitalDeces ? fcfa(c.capitalDeces) : "—"}</td></tr>
   </table>
+  <div class="cg">${mentionCarence(c.effetApresCarence)}</div>
 
   <div class="note">
     Le présent contrat conclu entre le Souscripteur (ci-dessus) et SIM ASSURANCES CI (l'Assureur) est constitué par
@@ -330,6 +356,7 @@ async function renderContratIncendieOrange(c: ContratIncendieOrange): Promise<st
   </table>
   <div class="cg">
     <p><b>${esc(MENTION_AMPERAGE_INCENDIE)}</b></p>
+    ${mentionCarence(c.effetApresCarence)}
     <p>Dans le cadre du présent contrat, le montant de l'indemnité à payer en cas de sinistre est fixé forfaitairement à ${fcfa(c.capitalGaranti)} (Limitation Contractuelle d'Indemnité). Dans le cas où il apparaît clairement à dire d'expert que le montant du sinistre réel n'atteint pas cette limitation, l'indemnité est réglée au montant du sinistre réel.</p>
     <p>Le souscripteur reconnaît avoir reçu et pris connaissance des Conditions Générales DOMMAGES ${VISA_INCENDIE}.</p>
     <p style="text-align:right;">Abidjan, le ${dfr(c.dateSouscription)}</p>

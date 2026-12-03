@@ -32,6 +32,7 @@ import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services
 import {
   affichageProduitOrange,
   decompositionDuTarif,
+  delaiCarenceOrangeHeures,
   CODES_PRODUITS_API_ORANGE,
   CONFIRMATION_CONSTRUCTION_INCENDIE,
   dureeAccidentsOrangeMois,
@@ -372,9 +373,12 @@ partnerApiRouter.post(
       priseEffet: {
         delaiAttente72h: delaiAttente,
         dateEstimee: debut.toISOString(),
-        description: delaiAttente
-          ? "Prise d'effet 24h après confirmation du paiement (produits Accidents)."
-          : "Prise d'effet immédiate à la confirmation du paiement.",
+        description:
+          produit.code === PRODUITS_API_ORANGE.VOYAGE
+            ? "Prise d'effet à la date de départ du voyage."
+            : delaiAttente
+              ? "Prise d'effet 24 h après la confirmation du paiement (délai de carence)."
+              : "Prise d'effet immédiate à la confirmation du paiement.",
       },
       commissionApi: {
         montant: commissionApi,
@@ -723,7 +727,11 @@ async function souscrireProduitOrange(
     montantAPercevoir: tarif.prime,
     moyenPaiement: "orange_money",
     paiementUrlEndpoint: `/api/partner/v1/souscriptions/${s.id}/paiement-orange-money`,
-    priseEffet: { dateEstimee: dateDebut.toISOString(), dateFinEstimee: dateFinEstimee.toISOString() },
+    priseEffet: {
+      dateEstimee: dateDebut.toISOString(),
+      dateFinEstimee: dateFinEstimee.toISOString(),
+      delaiCarenceHeures: delaiCarenceOrangeHeures(produit.code),
+    },
     dureeContrat: dureeContratOrangeAffichee(produit.code, donneesSpecifiques.profession),
     garanties: tarif.donneesSpecifiques ?? null,
   }, undefined, 201);

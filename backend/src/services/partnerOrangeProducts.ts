@@ -6,6 +6,13 @@ export const PRODUITS_API_ORANGE = {
 
 export const CODES_PRODUITS_API_ORANGE = Object.values(PRODUITS_API_ORANGE);
 
+/** Délai de carence de 24 h après le paiement (2026-12-03) ; le Voyage suit la date de départ. */
+export const PRODUITS_ORANGE_AVEC_CARENCE: string[] = [PRODUITS_API_ORANGE.ACCIDENTS, PRODUITS_API_ORANGE.INCENDIE];
+
+export function delaiCarenceOrangeHeures(code: string): number {
+  return PRODUITS_ORANGE_AVEC_CARENCE.includes(code) ? 24 : 0;
+}
+
 /** Produit de la clé API Orange Money : payé uniquement par Orange Money, AUCUNE commission (2026-11-29). */
 export function estProduitOrange(code: string): boolean {
   return (CODES_PRODUITS_API_ORANGE as string[]).includes(code);
@@ -111,9 +118,12 @@ export function affichageProduitOrange(code: string): {
   confirmationConstruction?: string;
   /** Accidents : durée à afficher sous le champ Profession. */
   dureeParProfession?: Record<string, string>;
+  /** Heures entre le paiement et la prise d'effet (0 : Voyage, à la date de départ). */
+  delaiCarenceHeures: number;
 } {
   return {
     ...textesProduitOrange(code),
+    delaiCarenceHeures: delaiCarenceOrangeHeures(code),
     ...(code === PRODUITS_API_ORANGE.INCENDIE ? { confirmationConstruction: CONFIRMATION_CONSTRUCTION_INCENDIE } : {}),
     ...(code === PRODUITS_API_ORANGE.ACCIDENTS
       ? {

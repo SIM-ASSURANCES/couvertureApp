@@ -1,6 +1,6 @@
 import { randomUUID, randomBytes } from "crypto";
 import { logAction } from "../journal.js";
-import { PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
+import { PRODUITS_API_ORANGE, PRODUITS_ORANGE_AVEC_CARENCE } from "./partnerOrangeProducts.js";
 
 const BASE = process.env.APP_PUBLIC_URL || "http://localhost:5173";
 
@@ -20,28 +20,30 @@ export function newFormulaireToken() {
 
 const DELAI_GRACE_RENOUVELLEMENT_MS = 2 * 24 * 60 * 60 * 1000;
 
-// Délai d'attente entre la souscription et la prise d'effet du contrat,
-// pour les produits Assurances Accidents — RelaxMoto, RelaxAuto,
-// RelaxAccidents Frais Médicaux/générale et Accident historique. RelaxVoyage
-// (trajet ponctuel, couverture nécessairement immédiate) et les produits
-// Dommages (Incendie, SecurHome+, SecurPro) n'ont pas ce délai.
+// Délai d'attente (carence) entre le paiement et la prise d'effet du contrat :
+// produits Assurances Accidents (RelaxMoto, RelaxAuto, RelaxAccidents Frais
+// Médicaux/générale, Accident historique) et, depuis le 2026-12-03, les
+// produits Orange Accidents et Incendie Habitation. Les deux Voyage (la
+// couverture suit le trajet) et les produits Dommages de la vente directe
+// (Incendie, SecurHome+, SecurPro) n'ont pas ce délai.
 // 72 h jusqu'au 2026-10-15, puis 24 h (décision de l'utilisateur : « la
 // souscription prend effet 24 heures après la souscription »).
 const DELAI_ATTENTE_PRISE_EFFET_MS = 24 * 60 * 60 * 1000;
-const PRODUITS_ACCIDENTS_AVEC_DELAI_ATTENTE = new Set([
+const PRODUITS_AVEC_DELAI_ATTENTE = new Set<string>([
   "relaxmoto",
   "relaxauto",
   "relaxaccidents_fraismedicaux",
   "relaxaccidents_fraismedicaux_livreurs",
   "relaxaccidents",
   "accident",
+  ...PRODUITS_ORANGE_AVEC_CARENCE,
 ]);
 
 /**
- * Date de prise d'effet d'un contrat Accidents à sa PREMIÈRE activation
+ * Date de prise d'effet d'un contrat à sa PREMIÈRE activation
  * (jamais au renouvellement, qui prolonge une couverture déjà en cours sans
  * nouvelle attente) — décalée de 24h après la confirmation du paiement pour
- * les produits concernés (voir PRODUITS_ACCIDENTS_AVEC_DELAI_ATTENTE),
+ * les produits concernés (voir PRODUITS_AVEC_DELAI_ATTENTE),
  * immédiate sinon. Centralise la règle pour rester cohérente entre le
  * modèle générique (paiementWave.ts) et Accident historique (accident.ts).
  *
@@ -58,7 +60,7 @@ export function dateDebutPremiereActivation(produitCode: string, donneesSpecifiq
     if (dateDepart && !Number.isNaN(dateDepart.getTime()) && dateDepart.getTime() > Date.now()) return dateDepart;
     return new Date();
   }
-  if (!PRODUITS_ACCIDENTS_AVEC_DELAI_ATTENTE.has(produitCode)) return new Date();
+  if (!PRODUITS_AVEC_DELAI_ATTENTE.has(produitCode)) return new Date();
   return new Date(Date.now() + DELAI_ATTENTE_PRISE_EFFET_MS);
 }
 

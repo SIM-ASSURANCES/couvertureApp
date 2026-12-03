@@ -50,6 +50,7 @@ const formuleCatalogue = {
 
 /** Textes à afficher au client pour un produit Orange (catalogue, fiche produit et devis). */
 const affichageOrange = {
+  delaiCarenceHeures: { type: "integer", description: "Clé Orange Money : heures entre le paiement et la prise d'effet. 24 pour Accidents et Incendie, 0 pour Voyage (effet à la date de départ)." },
   accroche: { type: "string", description: "Clé Orange Money : message à afficher juste après les garanties." },
   mentionGaranties: { type: "string", description: "Clé Orange Money : condition à afficher sous les garanties (Incendie : 10 ampères maximum)." },
   confirmationConstruction: { type: "string", description: "orange_incendie_habitation : libellé de la case à cocher obligatoire (formulaire.confirmeConstructionAssurable)." },
@@ -315,7 +316,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
         tags: ["Souscriptions"],
         summary: "Crée une souscription en attente de confirmation de paiement",
         description:
-          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis. Pour Orange, `dureeContrat` (catalogue, devis, souscription) est le texte à afficher au client avec les garanties ; Voyage affiche la durée du trajet, la couverture système s'arrêtant 24 h après le départ.",
+          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis. Pour Orange, `dureeContrat` (catalogue, devis, souscription) est le texte à afficher au client avec les garanties ; Voyage affiche la durée du trajet, la couverture système s'arrêtant 24 h après le départ. Accidents et Incendie prennent effet 24 h après le paiement (délai de carence).",
         parameters: [idempotencyHeader],
         requestBody: {
           required: true,

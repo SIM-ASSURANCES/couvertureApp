@@ -112,6 +112,7 @@ export type ProduitCatalogue = {
   mentionGaranties?: string;
   confirmationConstruction?: string;
   dureeParProfession?: Record<string, string>;
+  delaiCarenceHeures?: number;
   branche: string;
   sousBranche: string | null;
   typePaiement: string;
