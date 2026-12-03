@@ -134,13 +134,25 @@ dans le webhook `contrat.disponible` :
 
 | Document | Route | Format |
 |---|---|---|
-| Carte de prise en charge | `GET /souscriptions/{id}/carte.png` | PNG |
+| Carte de prise en charge | `GET /souscriptions/{id}/carte.png` | Produits Accidents : carte NOVELIA (PDF ou image, voir `Content-Type`) ; autres : PNG |
 | Contrat | `GET /souscriptions/{id}/contrat.pdf` | PDF |
 | Facture la plus récente | `GET /souscriptions/{id}/facture.pdf` | PDF |
 | Liste des factures | `GET /souscriptions/{id}/factures` | JSON (une par paiement confirmé, renouvellements compris) |
 | Facture d'un paiement précis | `GET /souscriptions/{id}/facture.pdf?paiementId=…` | PDF |
 
 Avant la confirmation, contrat et facture répondent `409 souscription_non_confirmee`.
+
+**Carte de prise en charge des produits Accidents.** Elle est émise par NOVELIA :
+
+- tant qu'elle n'est pas émise, la route répond `409 carte_novelia_en_attente` —
+  réessayez plus tard (l'assuré est prévenu par SMS si elle arrive avec retard) ;
+- `502 carte_novelia_indisponible` : NOVELIA ne répond pas, réessayez ;
+- le fichier peut être un PDF ou une image : fiez-vous à `Content-Type`, pas au
+  `.png` de la route ;
+- pour qu'elle puisse être émise, envoyez dans `prospect` : `civilite` (`M.`,
+  `MLLE`, `MME`), `sexe`, `dateNaissance`, `ville`, `commune`, `adresse` et
+  `numeroPieceIdentite`. Sans eux, la carte reste en attente jusqu'à ce que
+  SIM Assurances complète la fiche.
 
 **Quatre produits** sont ouverts à la clé API (catalogue, `POST /devis` et
 `POST /souscriptions`) :
@@ -180,7 +192,10 @@ curl -s "$BASE/souscriptions" -H "Authorization: Bearer $KEY" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
     "produit":"relaxmoto","formule":"mensuel","nombrePeriodes":3,
-    "prospect":{"nom":"KOUAME","prenom":"Ama","telephone":"+2250700000000"},
+    "prospect":{"nom":"KOUAME","prenom":"Ama","telephone":"+2250700000000",
+      "civilite":"MME","sexe":"feminin","dateNaissance":"1990-05-14",
+      "ville":"Abidjan","commune":"Cocody","adresse":"Rue des Jardins",
+      "numeroPieceIdentite":"CI001234567"},
     "pieceIdentiteUrl":"data:image/jpeg;base64,...",
     "selfieUrl":"data:image/jpeg;base64,..."
   }'

@@ -52,6 +52,8 @@ import {
 } from "../services/djogana.js";
 import { notifyPartenaire } from "../services/notifications.js";
 import { renderCartePngGenerique, CarteIndisponibleError } from "../services/carteRender.js";
+import { noveliaConfigure, produitAvecCarteNovelia } from "../services/novelia.js";
+import { bordereauEmis, telechargerFichierCarte } from "../services/carteNovelia.js";
 import { emettreWebhook } from "../services/partnerWebhook.js";
 import { analyserSouscriptionApiIA } from "../services/fraudeIA.js";
 import { openapiPartnerV1 } from "../openapi/partnerV1.js";
@@ -1873,9 +1875,39 @@ partnerApiRouter.get(
         canalVente: "api",
         produit: filtreProduitsDuCanal(req.partner!.canal),
       },
-      select: { id: true },
+      select: { id: true, waveStatut: true, numeroPolice: true, produit: { select: { code: true } } },
     });
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
+
+    // API standard (2026-12-03), même règle que dans l'application : jamais la carte du système à la
+    // place de celle de NOVELIA. L'API Orange Money garde son comportement.
+    if (
+      req.partner!.canal !== "orange_money" &&
+      s.waveStatut === "confirme" &&
+      noveliaConfigure() &&
+      produitAvecCarteNovelia(s.produit.code)
+    ) {
+      const bordereau = await bordereauEmis(s.id);
+      if (!bordereau) {
+        return apiError(
+          res,
+          409,
+          "carte_novelia_en_attente",
+          "La carte de prise en charge est en cours d'émission par NOVELIA. Réessayez plus tard ; l'assuré est prévenu par SMS si elle est émise avec retard."
+        );
+      }
+      const fichier = await telechargerFichierCarte(bordereau);
+      if (!fichier || !["pdf", "png", "jpg"].includes(fichier.extension)) {
+        return apiError(res, 502, "carte_novelia_indisponible", "NOVELIA est momentanément indisponible. Réessayez dans quelques minutes.");
+      }
+      res.setHeader("Content-Type", fichier.type);
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="carte-${(s.numeroPolice || "sim").replace(/[^a-zA-Z0-9-_]+/g, "-")}.${fichier.extension}"`
+      );
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.send(fichier.contenu);
+    }
 
     try {
       const { png, matricule } = await renderCartePngGenerique(s.id);

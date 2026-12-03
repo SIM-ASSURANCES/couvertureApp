@@ -770,13 +770,23 @@ export const openapiPartnerV1: Record<string, unknown> = {
     "/souscriptions/{id}/carte.png": {
       get: {
         tags: ["Documents"],
-        summary: "Carte virtuelle de prise en charge (PNG)",
-        description: "Portée requise : `documents:read`. Disponible une fois la souscription confirmée.",
+        summary: "Carte de prise en charge",
+        description:
+          "Portée requise : `documents:read`. Disponible une fois la souscription confirmée.\n\n**Produits Accidents (clé standard)** : la carte renvoyée est celle émise par NOVELIA ; son format est donné par `Content-Type` (PDF ou image), malgré le nom de la route. Tant que NOVELIA ne l'a pas émise : `409 carte_novelia_en_attente`, à réessayer plus tard. Pour qu'elle puisse être émise, envoyez dans `prospect` : `civilite`, `sexe`, `dateNaissance`, `ville`, `commune`, `adresse` et `numeroPieceIdentite`.\n\n**Autres cas** (autres produits, clé Orange Money) : image PNG.",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         responses: {
-          "200": { description: "Image PNG.", content: { "image/png": { schema: { type: "string", format: "binary" } } } },
+          "200": {
+            description: "Fichier de la carte.",
+            content: {
+              "image/png": { schema: { type: "string", format: "binary" } },
+              "image/jpeg": { schema: { type: "string", format: "binary" } },
+              "application/pdf": { schema: { type: "string", format: "binary" } },
+            },
+          },
           "400": reponseErreur("`selfie_absent`."),
           "404": reponseErreur("`souscription_inconnue` ou `carte_indisponible`."),
+          "409": reponseErreur("`carte_novelia_en_attente`."),
+          "502": reponseErreur("`carte_novelia_indisponible`."),
         },
       },
     },
