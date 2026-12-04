@@ -41,6 +41,17 @@
   max-width: 360px;
 }
 
+.orange-preview-chiffre {
+  color: var(--sim-primary, #004b9c);
+  font-weight: 800;
+}
+
+/* Condition que le client doit cocher (Incendie) : en rouge. */
+.orange-preview-obligatoire {
+  color: var(--danger, #dc2626);
+  font-weight: 600;
+}
+
 @media (max-width: 520px) {
   .orange-preview-grid,
   .orange-preview-media-grid {

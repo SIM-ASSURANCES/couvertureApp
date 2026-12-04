@@ -110,8 +110,7 @@ interface Fiche {
  * liste est celle de son formulaire, sans prénom (un seul « Nom complet »).
  * Exception — produits à carte NOVELIA : les informations que NOVELIA exige
  * sont proposées même vides, pour pouvoir compléter une fiche avant de
- * synchroniser. (Accidents Orange : civilité, adresse et n° de pièce ne sont
- * pas demandés, NOVELIA reçoit « NA ».)
+ * synchroniser.
  */
 function champsApplicables(modele: ModeleSouscription, produitCode: string, valeurs: Valeurs): Champ[] {
   if (modele === "accident") return ["nom", "prenom", "telephone", "dateNaissance"];
@@ -120,11 +119,9 @@ function champsApplicables(modele: ModeleSouscription, produitCode: string, vale
   }
   if (estProduitSante(produitCode)) return ["nom", "telephone", "dateNaissance", "sexe", "email"];
   const facultatifs: Champ[] = ["dateNaissance", "sexe", "email", "civilite", "ville", "commune", "adresse", "numeroPieceIdentite"];
-  const exigesParNovelia: Champ[] = !produitAvecCarteNovelia(produitCode)
-    ? []
-    : produitCode === "orange_accidents_frais_medicaux"
-      ? ["dateNaissance", "sexe", "ville", "commune"]
-      : ["dateNaissance", "sexe", "civilite", "ville", "commune", "adresse", "numeroPieceIdentite"];
+  const exigesParNovelia: Champ[] = produitAvecCarteNovelia(produitCode)
+    ? ["dateNaissance", "sexe", "civilite", "ville", "commune", "adresse", "numeroPieceIdentite"]
+    : [];
   return ["nom", "prenom", "telephone", ...facultatifs.filter((c) => valeurs[c] != null || exigesParNovelia.includes(c))];
 }
 

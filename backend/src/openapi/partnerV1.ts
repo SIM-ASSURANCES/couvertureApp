@@ -338,6 +338,8 @@ export const openapiPartnerV1: Record<string, unknown> = {
                       telephone: { type: "string" },
                       dateNaissance: { type: "string", format: "date" },
                       sexe: { type: "string", enum: ["masculin", "feminin"] },
+                      civilite: { type: "string", enum: ["M.", "MLLE", "MME"], description: "Obligatoire pour orange_accidents_frais_medicaux." },
+                      numeroPieceIdentite: { type: "string", maxLength: 60, description: "Obligatoire pour orange_accidents_frais_medicaux." },
                     },
                   },
                   pieceIdentiteUrl: { type: "string", description: "Data URL image (png/jpeg/webp), ≤ 2 Mo." },
@@ -351,18 +353,21 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     properties: { nom: { type: "string" }, telephone: { type: "string" } },
                   },
                   formulaire: {
-                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige aussi pieceIdentiteUrl, selfieUrl, prospect.sexe et prospect.dateNaissance (typePiece facultatif : CNI, Passeport ou Autres) pour la carte de prise en charge. La civilité, le numéro de pièce et l'adresse ne sont pas demandés. Incendie exige la confirmation confirmeConstructionAssurable (maison ni en bois, ni à toiture en paille ou plastique) et la référence (referenceFactureCieSodeci) ou la photo (factureCieSodeciUrl) d'une facture CIE ou SODECI.",
+                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige tout ce que demande la carte de prise en charge : pieceIdentiteUrl, selfieUrl, prospect.civilite, prospect.sexe, prospect.dateNaissance, prospect.numeroPieceIdentite, formulaire.typePiece, formulaire.ville, formulaire.commune et formulaire.adresse. La clé formulaire.beneficiaire désigne la personne en cas d'urgence (nom et prénoms, numéro). Incendie exige la confirmation confirmeConstructionAssurable (maison ni en bois, ni à toiture en paille ou plastique) et la référence d'une facture CIE ou SODECI (referenceFactureCieSodeci) ; la photo de la facture (factureCieSodeciUrl) est facultative.",
                     oneOf: [
                       {
                         title: "Accidents Frais Médicaux",
                         type: "object",
-                        required: ["profession", "ville", "commune", "beneficiaire", "signature"],
+                        required: ["profession", "ville", "commune", "adresse", "typePiece", "beneficiaire", "signature"],
                         properties: {
                           profession: { type: "string", enum: ["livreur", "moto_taxi", "autre"] },
                           ville: { type: "string" },
                           commune: { type: "string" },
+                          adresse: { type: "string", maxLength: 200 },
+                          typePiece: { type: "string", enum: ["CNI", "Passeport", "Autres"] },
                           beneficiaire: {
                             type: "object",
+                            description: "Personne en cas d'urgence : nom et prénoms, numéro de téléphone.",
                             required: ["nom", "telephone"],
                             properties: { nom: { type: "string" }, telephone: { type: "string" } },
                           },
@@ -372,15 +377,15 @@ export const openapiPartnerV1: Record<string, unknown> = {
                       {
                         title: "Incendie Habitation",
                         type: "object",
-                        required: ["confirmeConstructionAssurable", "nombrePieces", "ville", "commune", "quartier", "signature"],
+                        required: ["confirmeConstructionAssurable", "referenceFactureCieSodeci", "nombrePieces", "ville", "commune", "quartier", "signature"],
                         properties: {
                           confirmeConstructionAssurable: { type: "boolean", enum: [true], description: "Le client confirme que la maison n'est pas construite en bois et n'a pas de toiture en paille ou en plastique (case à cocher obligatoire)." },
                           nombrePieces: { type: "integer", minimum: 1, maximum: 100 },
                           ville: { type: "string" },
                           commune: { type: "string" },
                           quartier: { type: "string" },
-                          referenceFactureCieSodeci: { type: "string", description: "Référence de la facture CIE ou SODECI. Obligatoire sans factureCieSodeciUrl." },
-                          factureCieSodeciUrl: { type: "string", description: "Photo de la facture CIE ou SODECI (data URL image). Obligatoire sans référence." },
+                          referenceFactureCieSodeci: { type: "string", description: "Référence de la facture CIE ou SODECI." },
+                          factureCieSodeciUrl: { type: "string", description: "Photo de la facture CIE ou SODECI (data URL image), facultative." },
                           signature: { type: "string", description: "Data URL image." },
                         },
                       },
@@ -395,6 +400,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                           dateDepart: { type: "string", format: "date-time" },
                           beneficiaire: {
                             type: "object",
+                            description: "Personne en cas d'urgence : nom et prénoms, numéro de téléphone.",
                             required: ["nom", "telephone"],
                             properties: { nom: { type: "string" }, telephone: { type: "string" } },
                           },

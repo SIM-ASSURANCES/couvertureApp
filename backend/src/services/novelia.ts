@@ -258,9 +258,9 @@ function construireDonneesCarte(
   // NOVELIA ne reçoit que le type de pièce : « Autres » quand il n'est pas connu.
   const typePiece: string | null = pieceDoc?.type ?? (s.pieceIdentiteUrl ? "Autres" : null);
 
-  // Accidents Orange (2026-12-01) : civilité, numéro de pièce et adresse ne sont pas demandés, NOVELIA
-  // reçoit « NA ». « NA » n'existe que dans cet envoi : en base les champs restent vides, pour que les
-  // fiches, factures et exports ne le présentent pas comme une vraie valeur.
+  // Accidents Orange : civilité, numéro de pièce et adresse sont obligatoires depuis le 2026-12-04. Les ventes
+  // antérieures ne les ont pas : NOVELIA reçoit « NA ». « NA » n'existe que dans cet envoi : en base les champs
+  // restent vides, pour que les fiches, factures et exports ne le présentent pas comme une vraie valeur.
   const defaut = produitCode === "orange_accidents_frais_medicaux" ? "NA" : null;
   const civilite = s.civilite || defaut;
   const noPiece = s.numeroPieceIdentite || defaut;

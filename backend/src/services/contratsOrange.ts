@@ -4,7 +4,6 @@ import type { Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
 import type { DonneesContratGenerique } from "./contratGenerique.js";
 import {
-  celluleBeneficiaire,
   dfr,
   document_,
   esc,
@@ -28,6 +27,7 @@ const VISA_INCENDIE = "MFB/DGTCP/DA/N° 01501 du 19 JUIN 2025";
 
 const LIBELLES_PROFESSION: Record<string, string> = { livreur: "Livreur", moto_taxi: "Moto-taxi", autre: "Autre" };
 const LIBELLES_SEXE: Record<string, string> = { masculin: "Masculin", feminin: "Féminin" };
+const LIBELLES_CIVILITE: Record<string, string> = { "M.": "M.", MLLE: "Mlle", MME: "Mme" };
 const LIBELLES_CONSTRUCTION: Record<string, string> = { bois: "Bois", dur: "Dur", toit_paille: "Toit en paille", banco: "Banco" };
 
 type Beneficiaire = { nom: string; telephone: string } | null;
@@ -52,12 +52,15 @@ type Commun = {
 export type ContratAccidentOrange = Commun & {
   gabaritOrange: "accidents";
   effetApresCarence: string | null;
+  civilite: string | null;
   sexe: string | null;
   dateNaissance: string | null;
   typePiece: string | null;
+  numeroPieceIdentite: string | null;
   profession: string | null;
   ville: string | null;
   commune: string | null;
+  adresse: string | null;
   capitalDeces: number | null;
   beneficiaire: Beneficiaire;
 };
@@ -176,12 +179,15 @@ async function donneesContratAccidentOrange(
     ...commun(s, d, codeProduit),
     gabaritOrange: "accidents",
     effetApresCarence: await effetApresCarence(s),
+    civilite: s.civilite,
     sexe: s.sexe,
     dateNaissance: s.dateNaissance ? s.dateNaissance.toISOString() : null,
     typePiece: piece?.type ?? null,
+    numeroPieceIdentite: s.numeroPieceIdentite,
     profession: d.profession,
     ville: d.ville,
     commune: d.communeQuartier,
+    adresse: s.adresse,
     capitalDeces: d.capitalDeces,
     beneficiaire: d.beneficiaire,
   };
@@ -236,14 +242,33 @@ function tableauPrime(montant: number, p: Decomposition, libelleTaxe = "Taxe"): 
 }
 
 /** Tableaux à quatre colonnes : plus de place aux valeurs (n° de police, intermédiaire), sans justification. */
-const STYLE_TABLEAUX = `<style>.quatre td{text-align:left;}.quatre td.k{width:22%;}.quatre td:not(.k){width:28%;}</style>`;
+const STYLE_TABLEAUX = `<style>td.k{text-align:left;}.quatre td{text-align:left;}.quatre td.k{width:22%;}.quatre td:not(.k){width:28%;}b.chiffre{color:#004b9c;font-weight:700;}.serre .head{padding-bottom:10px;margin-bottom:12px;}.serre h2{margin:10px 0 4px;}.serre .sub{margin-bottom:8px;}.serre table{margin-bottom:6px;}.serre td{padding:3px 9px;line-height:1.3;}.serre .note{line-height:1.35;padding-top:6px;margin-top:8px;}.serre .sign{margin-top:14px;}</style>`;
+
+/**
+ * Chiffres des garanties et durée du contrat : en gras et en bleu, avec leur unité (2026-12-04).
+ * Reçoit du HTML déjà échappé : les entités (« &#39; ») sont laissées intactes.
+ */
+function chiffres(html: string): string {
+  return html.replace(
+    /(&#?\w+;)|\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ampères|heures))?/g,
+    (trouve, entite) => (entite ? trouve : `<b class="chiffre">${trouve}</b>`)
+  );
+}
+
+/** Personne à prévenir saisie à la souscription (libellés du 2026-12-04, à la place de « bénéficiaire »). */
+function lignesUrgence(b: Beneficiaire, colonnes: 2 | 4): string {
+  const nom = `<td class="k">Nom &amp; Prénoms de la personne en cas d'urgence</td><td>${val(b?.nom)}</td>`;
+  const numero = `<td class="k">Numéro de la personne en cas d'urgence</td><td>${val(b?.telephone)}</td>`;
+  return colonnes === 4 ? `<tr>${nom}${numero}</tr>` : `<tr>${nom}</tr><tr>${numero}</tr>`;
+}
 
 function avecConditionsGenerales(numeroPolice: string, cp: string, titre: string, cg: string): string {
   return document_(`Contrat ${numeroPolice}`, `${STYLE_TABLEAUX}${cp}<div class="pagebreak"></div><h2>Conditions Générales — ${titre}</h2><div class="cg">${cg}</div>`);
 }
 
 async function renderContratAccidentOrange(c: ContratAccidentOrange): Promise<string> {
-  const cp = `
+  // « serre » : les champs de la carte de prise en charge ne doivent pas repousser les signatures en page 2.
+  const cp = `<div class="serre">
   ${header(c.numeroPolice)}
   <h1>Bulletin de souscription — ACCIDENTS FRAIS MÉDICAUX</h1>
   <div class="sub">Assurance Accidents · Distribué via ${val(c.partenaire)}</div>
@@ -251,9 +276,9 @@ async function renderContratAccidentOrange(c: ContratAccidentOrange): Promise<st
   <h2>Conditions Particulières</h2>
   <table class="quatre">
     <tr><td class="k">Numéro de police</td><td>${val(c.numeroPolice)}</td><td class="k">Intermédiaire</td><td>${val(c.partenaire)}</td></tr>
-    <tr><td class="k">Date de souscription</td><td>${dfr(c.dateSouscription)}</td><td class="k">Durée du contrat</td><td>${val(c.dureeContrat)}</td></tr>
+    <tr><td class="k">Date de souscription</td><td>${dfr(c.dateSouscription)}</td><td class="k">Durée du contrat</td><td>${chiffres(val(c.dureeContrat))}</td></tr>
     <tr><td class="k">Date d'effet</td><td>${dfr(c.dateDebut)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
-    <tr><td class="k">Prime TTC</td><td>${fcfa(c.montant)}</td>${celluleBeneficiaire(c.beneficiaire)}</tr>
+    <tr><td class="k">Prime TTC</td><td colspan="3">${fcfa(c.montant)}</td></tr>
   </table>
 
   <h2>Assuré</h2>
@@ -262,11 +287,19 @@ async function renderContratAccidentOrange(c: ContratAccidentOrange): Promise<st
     <tr><td class="k">Téléphone (mobile money)</td><td>${val(c.telephone)}</td><td class="k">Sexe</td><td>${val(LIBELLES_SEXE[c.sexe ?? ""])}</td></tr>
     <tr><td class="k">Date de naissance</td><td>${dfr(c.dateNaissance)}</td><td class="k">Type de pièce d'identité</td><td>${val(c.typePiece)}</td></tr>
     <tr><td class="k">Profession</td><td>${val(LIBELLES_PROFESSION[c.profession ?? ""] ?? c.profession)}</td><td class="k">Lieu d'habitation</td><td>${val([c.ville, c.commune].filter(Boolean).join(", "))}</td></tr>
+    ${
+      // Ventes d'avant le 2026-12-04 : ces informations n'étaient pas demandées.
+      c.civilite || c.numeroPieceIdentite || c.adresse
+        ? `<tr><td class="k">Civilité</td><td>${val(LIBELLES_CIVILITE[c.civilite ?? ""] ?? c.civilite)}</td><td class="k">N° de la pièce d'identité</td><td>${val(c.numeroPieceIdentite)}</td></tr>
+    <tr><td class="k">Adresse</td><td colspan="3">${val(c.adresse)}</td></tr>`
+        : ""
+    }
+    ${lignesUrgence(c.beneficiaire, 4)}
   </table>
 
   <h2>Garanties</h2>
   <table class="quatre">
-    <tr><td class="k">Frais médicaux &amp; pharmaceutiques</td><td>${fcfa(c.capitalGaranti)}</td><td class="k">Décès accidentel</td><td>${c.capitalDeces ? fcfa(c.capitalDeces) : "—"}</td></tr>
+    <tr><td class="k">Frais médicaux &amp; pharmaceutiques</td><td>${chiffres(fcfa(c.capitalGaranti))}</td><td class="k">Décès accidentel</td><td>${c.capitalDeces ? chiffres(fcfa(c.capitalDeces)) : "—"}</td></tr>
   </table>
   <div class="cg">${mentionCarence(c.effetApresCarence)}</div>
 
@@ -280,7 +313,8 @@ async function renderContratAccidentOrange(c: ContratAccidentOrange): Promise<st
     Le souscripteur reconnaît avoir pris connaissance des Conditions Générales RELAXACCIDENTS.
   </div>
   ${RECLAMATION}
-  ${signatures(c.signature)}`;
+  ${signatures(c.signature)}
+  </div>`;
 
   return avecConditionsGenerales(c.numeroPolice, cp, "RELAXACCIDENTS", await loadCG("accident"));
 }
@@ -334,7 +368,7 @@ async function renderContratIncendieOrange(c: ContratIncendieOrange): Promise<st
     <tr><td class="k">Nom</td><td>${val(c.nom)}</td><td class="k">Ville</td><td>${val(c.ville)}</td></tr>
     <tr><td class="k">Prénoms</td><td>${val(c.prenom)}</td><td class="k">Commune</td><td>${val(c.commune)}</td></tr>
     <tr><td class="k">Téléphone (mobile money)</td><td>${val(c.telephone)}</td><td class="k">Quartier</td><td>${val(c.quartier)}</td></tr>
-    <tr><td class="k">Durée du contrat</td><td>${val(c.dureeContrat)}</td><td class="k">N° de facture CIE ou SODECI</td><td>${c.referenceFacture ? val(c.referenceFacture) : "Photo de la facture jointe au dossier"}</td></tr>
+    <tr><td class="k">Durée du contrat</td><td>${chiffres(val(c.dureeContrat))}</td><td class="k">N° de facture CIE ou SODECI</td><td>${c.referenceFacture ? val(c.referenceFacture) : "Photo de la facture jointe au dossier"}</td></tr>
     <tr><td colspan="2"></td><td class="k">Nombre de pièces</td><td>${val(c.nombrePieces)}</td></tr>
   </table>
   <div class="cg">${construction}</div>
@@ -352,12 +386,12 @@ async function renderContratIncendieOrange(c: ContratIncendieOrange): Promise<st
 
   <h2>Indemnisation</h2>
   <table>
-    <tr><td class="k">Montant du capital garanti en cas de sinistre</td><td><strong>${fcfa(c.capitalGaranti)}</strong></td></tr>
+    <tr><td class="k">Montant du capital garanti en cas de sinistre</td><td>${chiffres(fcfa(c.capitalGaranti))}</td></tr>
   </table>
   <div class="cg">
-    <p><b>${esc(MENTION_AMPERAGE_INCENDIE)}</b></p>
+    <p><b>${chiffres(esc(MENTION_AMPERAGE_INCENDIE))}</b></p>
     ${mentionCarence(c.effetApresCarence)}
-    <p>Dans le cadre du présent contrat, le montant de l'indemnité à payer en cas de sinistre est fixé forfaitairement à ${fcfa(c.capitalGaranti)} (Limitation Contractuelle d'Indemnité). Dans le cas où il apparaît clairement à dire d'expert que le montant du sinistre réel n'atteint pas cette limitation, l'indemnité est réglée au montant du sinistre réel.</p>
+    <p>Dans le cadre du présent contrat, le montant de l'indemnité à payer en cas de sinistre est fixé forfaitairement à ${chiffres(fcfa(c.capitalGaranti))} (Limitation Contractuelle d'Indemnité). Dans le cas où il apparaît clairement à dire d'expert que le montant du sinistre réel n'atteint pas cette limitation, l'indemnité est réglée au montant du sinistre réel.</p>
     <p>Le souscripteur reconnaît avoir reçu et pris connaissance des Conditions Générales DOMMAGES ${VISA_INCENDIE}.</p>
     <p style="text-align:right;">Abidjan, le ${dfr(c.dateSouscription)}</p>
   </div>
@@ -395,18 +429,19 @@ async function renderContratVoyageOrange(c: ContratVoyageOrange): Promise<string
 
   <h2>Garanties</h2>
   <table>
-    <tr><td class="k">Frais médicaux et pharmaceutiques</td><td>${c.fraisSante != null ? fcfa(c.fraisSante) : "—"}</td></tr>
-    <tr><td class="k">Invalidité Permanente Totale</td><td>${capital}</td></tr>
-    <tr><td class="k">Décès accidentel</td><td>${capital}</td></tr>
-    ${c.bagages ? `<tr><td class="k">Perte / dommages de bagages</td><td>${val(c.bagages)}</td></tr>` : ""}
+    <tr><td class="k">Frais médicaux et pharmaceutiques</td><td>${c.fraisSante != null ? chiffres(fcfa(c.fraisSante)) : "—"}</td></tr>
+    <tr><td class="k">Invalidité Permanente Totale</td><td>${chiffres(capital)}</td></tr>
+    <tr><td class="k">Décès accidentel</td><td>${chiffres(capital)}</td></tr>
+    ${c.bagages ? `<tr><td class="k">Perte / dommages de bagages</td><td>${chiffres(val(c.bagages))}</td></tr>` : ""}
   </table>
 
   <h2>Bénéficiaire</h2>
   <div class="cg">
     <p>Le bénéficiaire est l'Assuré lui-même. Cependant, en cas de décès ou d'Invalidité Totale Permanente, le capital prévu au contrat est payé aux ayants droit de l'Assuré.</p>
   </div>
+  <h2>Personne en cas d'urgence</h2>
   <table>
-    <tr><td class="k">Bénéficiaire désigné à la souscription</td><td>${c.beneficiaire ? `${esc(c.beneficiaire.nom)} — ${esc(c.beneficiaire.telephone)}` : "—"}</td></tr>
+    ${lignesUrgence(c.beneficiaire, 2)}
   </table>
 
   <div class="cg">

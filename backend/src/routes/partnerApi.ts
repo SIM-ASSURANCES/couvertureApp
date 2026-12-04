@@ -428,9 +428,9 @@ const formulaireAccidentsOrangeSchema = z.object({
   profession: z.enum(["livreur", "moto_taxi", "autre"]),
   ville: z.string().trim().min(1).max(120),
   commune: z.string().trim().min(1).max(120),
-  // Plus demandée (2026-12-01), encore acceptée d'une intégration : voir novelia.ts (« NA »).
-  adresse: z.string().trim().max(200).optional(),
-  typePiece: z.enum(["CNI", "Passeport", "Autres"]).default("CNI"),
+  // Tout ce que NOVELIA demande est obligatoire (2026-12-04), avec prospect.civilite et .numeroPieceIdentite.
+  adresse: z.string().trim().min(1).max(200),
+  typePiece: z.enum(["CNI", "Passeport", "Autres"]),
   beneficiaire: z.object({
     nom: z.string().trim().min(2).max(120),
     telephone: z.string().trim().min(6).max(40),
@@ -446,7 +446,7 @@ const formulaireIncendieOrangeSchema = z
     }),
     // Plus demandé (2026-12-03), encore accepté d'une intégration.
     numeroPieceIdentite: z.string().trim().max(60).optional(),
-    // Une seule facture, CIE ou SODECI : sa référence ou sa photo.
+    // Une seule facture, CIE ou SODECI : référence obligatoire (2026-12-04), photo facultative.
     referenceFactureCieSodeci: z.string().trim().max(120).optional(),
     factureCieSodeciUrl: dataUrlImage.optional(),
     // Anciens champs séparés (avant le 2026-11-30), encore acceptés pour ne pas casser une intégration.
@@ -468,8 +468,8 @@ const formulaireIncendieOrangeSchema = z
       (url): url is string => !!url
     ),
   }))
-  .refine((d) => !!d.reference || d.photos.length > 0, {
-    message: "Fournissez la référence ou la photo de la facture CIE/SODECI.",
+  .refine((d) => !!d.reference, {
+    message: "La référence de la facture CIE/SODECI est obligatoire.",
     path: ["referenceFactureCieSodeci"],
   });
 
@@ -560,9 +560,9 @@ async function souscrireProduitOrange(
       return apiError(res, 400, "selfie_requis", "« selfieUrl » est obligatoire : la photo figure sur la carte de prise en charge.");
     }
     // Identité exigée par NOVELIA : sans elle, la carte ne serait jamais émise après le paiement.
-    // Civilité et numéro de pièce ne sont plus demandés (2026-12-01) : voir novelia.ts (« NA »).
-    const { sexe, dateNaissance } = data.prospect;
-    const manquants = Object.entries({ sexe, dateNaissance })
+    const { civilite, sexe, dateNaissance } = data.prospect;
+    const numeroPieceIdentite = data.prospect.numeroPieceIdentite?.trim();
+    const manquants = Object.entries({ civilite, sexe, dateNaissance, numeroPieceIdentite })
       .filter(([, valeur]) => !valeur)
       .map(([champ]) => `prospect.${champ}`);
     if (manquants.length) {
@@ -576,7 +576,7 @@ async function souscrireProduitOrange(
       ville: parsed.data.ville,
       commune: parsed.data.commune,
       communeQuartier: parsed.data.commune,
-      adresse: parsed.data.adresse || undefined,
+      adresse: parsed.data.adresse,
       signature: parsed.data.signature,
       garantieDeces: { capital: 100_000 },
       beneficiaire: parsed.data.beneficiaire,

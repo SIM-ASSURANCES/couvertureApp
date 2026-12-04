@@ -41,6 +41,17 @@ const PRODUITS: ProduitApercu[] = [
   { code: "orange_voyage", nom: "Assurance Voyage" },
 ];
 
+/** Chiffres des garanties et durée du contrat : en gras et en bleu, avec leur unité (2026-12-04). */
+function Chiffres({ texte }: { texte: string }) {
+  // split() avec un groupe capturant : les chiffres occupent les rangs impairs.
+  const morceaux = texte.split(/(\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ampères|heures))?)/);
+  return (
+    <>
+      {morceaux.map((morceau, i) => (i % 2 ? <b key={i} className="orange-preview-chiffre">{morceau}</b> : morceau))}
+    </>
+  );
+}
+
 function ChampTexte({
   label,
   value,
@@ -160,12 +171,15 @@ export default function OrangePreview() {
     telephone: "",
   });
   const [accidents, setAccidents] = useState({
+    civilite: "",
     sexe: "",
     dateNaissance: "",
     typePiece: "",
+    numeroPieceIdentite: "",
     profession: "",
     ville: "",
     commune: "",
+    adresse: "",
     beneficiaireNom: "",
     beneficiaireTelephone: "",
   });
@@ -371,13 +385,15 @@ export default function OrangePreview() {
                   {formuleChoisie.garanties.map((garantie) => (
                     <li key={garantie.libelle} style={{ marginTop: 4 }}>
                       <strong>{garantie.libelle}</strong>
-                      {garantie.montant !== null && ` : ${garantie.montant.toLocaleString("fr-FR")} FCFA`}
-                      {garantie.detail && (garantie.montant !== null ? ` (${garantie.detail})` : ` : ${garantie.detail}`)}
+                      {garantie.montant !== null && <> : <Chiffres texte={`${garantie.montant.toLocaleString("fr-FR")} FCFA`} /></>}
+                      {garantie.detail && (
+                        <Chiffres texte={garantie.montant !== null ? ` (${garantie.detail})` : ` : ${garantie.detail}`} />
+                      )}
                     </li>
                   ))}
                   {formuleChoisie.dureeContrat && !catalogueProduit?.dureeParProfession && (
                     <li style={{ marginTop: 4 }}>
-                      <strong>Durée du contrat</strong> : {formuleChoisie.dureeContrat}
+                      <strong>Durée du contrat</strong> : <Chiffres texte={formuleChoisie.dureeContrat} />
                     </li>
                   )}
                 </ul>
@@ -393,7 +409,7 @@ export default function OrangePreview() {
             )}
             {catalogueProduit?.mentionGaranties && (
               <p style={{ margin: "10px 0 0", paddingTop: 8, borderTop: "1px solid var(--border)", fontSize: 13, fontWeight: 600 }}>
-                {catalogueProduit.mentionGaranties}
+                <Chiffres texte={catalogueProduit.mentionGaranties} />
               </p>
             )}
           </div>
@@ -405,7 +421,7 @@ export default function OrangePreview() {
 
           <section>
             <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>
-              {selectedCode === "orange_accidents_frais_medicaux" ? "Assuré" : "Souscripteur"}
+              {selectedCode === "orange_incendie_habitation" ? "Souscripteur" : "Assuré"}
             </h3>
             <div className="orange-preview-grid">
               <ChampTexte label="Nom" value={prospect.nom} onChange={(value) => modifierProspect("nom", value)} required maxLength={120} />
@@ -413,6 +429,12 @@ export default function OrangePreview() {
               <ChampTexte label="Téléphone" type="tel" value={prospect.telephone} onChange={(value) => modifierProspect("telephone", value)} required minLength={10} maxLength={10} />
               {selectedCode === "orange_accidents_frais_medicaux" && (
                 <>
+                  <ChampChoix
+                    label="Civilité"
+                    value={accidents.civilite}
+                    onChange={(civilite) => setAccidents((ancien) => ({ ...ancien, civilite }))}
+                    options={[{ value: "M.", label: "M." }, { value: "MLLE", label: "Mlle" }, { value: "MME", label: "Mme" }]}
+                  />
                   <ChampChoix
                     label="Sexe"
                     value={accidents.sexe}
@@ -426,6 +448,7 @@ export default function OrangePreview() {
                     onChange={(typePiece) => setAccidents((ancien) => ({ ...ancien, typePiece }))}
                     options={[{ value: "CNI", label: "CNI" }, { value: "Passeport", label: "Passeport" }, { value: "Autres", label: "Autres" }]}
                   />
+                  <ChampTexte label="Numéro de la pièce d’identité" value={accidents.numeroPieceIdentite} onChange={(numeroPieceIdentite) => setAccidents((ancien) => ({ ...ancien, numeroPieceIdentite }))} required maxLength={60} />
                 </>
               )}
             </div>
@@ -449,15 +472,16 @@ export default function OrangePreview() {
                     <div aria-live="polite" style={{ fontSize: 13, marginTop: 6 }}>
                       {dureeSelonProfession && (
                         <>
-                          <strong>Durée du contrat</strong> : {dureeSelonProfession}
+                          <strong>Durée du contrat</strong> : <Chiffres texte={dureeSelonProfession} />
                         </>
                       )}
                     </div>
                   </div>
                   <ChampTexte label="Ville" value={accidents.ville} onChange={(ville) => setAccidents((ancien) => ({ ...ancien, ville }))} required maxLength={120} />
                   <ChampTexte label="Commune" value={accidents.commune} onChange={(commune) => setAccidents((ancien) => ({ ...ancien, commune }))} required maxLength={120} />
-                  <ChampTexte label="Nom du bénéficiaire" value={accidents.beneficiaireNom} onChange={(beneficiaireNom) => setAccidents((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
-                  <ChampTexte label="Téléphone du bénéficiaire" type="tel" value={accidents.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setAccidents((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
+                  <ChampTexte label="Adresse" value={accidents.adresse} onChange={(adresse) => setAccidents((ancien) => ({ ...ancien, adresse }))} required maxLength={200} />
+                  <ChampTexte label="Nom & Prénoms de la personne en cas d’urgence" value={accidents.beneficiaireNom} onChange={(beneficiaireNom) => setAccidents((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
+                  <ChampTexte label="Numéro de la personne en cas d’urgence" type="tel" value={accidents.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setAccidents((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
                 </div>
               </section>
               <section style={{ marginTop: 20 }}>
@@ -489,15 +513,15 @@ export default function OrangePreview() {
                     onChange={(event) => setIncendie((ancien) => ({ ...ancien, confirmeConstruction: event.target.checked }))}
                     required
                   />
-                  <span>{catalogueProduit?.confirmationConstruction} <span className="req">*</span></span>
+                  <span className="orange-preview-obligatoire">{catalogueProduit?.confirmationConstruction} *</span>
                 </label>
               </section>
               <section style={{ marginTop: 20 }}>
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Facture CIE/SODECI</h3>
-                <p className="muted" style={{ fontSize: 12 }}>Saisissez la référence ou prenez la facture en photo.</p>
+                <p className="muted" style={{ fontSize: 12 }}>La référence est obligatoire ; la photo de la facture est facultative.</p>
                 <div className="orange-preview-grid orange-preview-media-grid">
-                  <ChampTexte label="Référence CIE/SODECI" value={incendie.referenceFacture} onChange={(referenceFacture) => setIncendie((ancien) => ({ ...ancien, referenceFacture }))} maxLength={120} />
-                  <PhotoCapture label="Photo facture CIE/SODECI (facultative si référence saisie)" value={photoFacture} onChange={setPhotoFacture} />
+                  <ChampTexte label="Référence CIE/SODECI" value={incendie.referenceFacture} onChange={(referenceFacture) => setIncendie((ancien) => ({ ...ancien, referenceFacture }))} required maxLength={120} />
+                  <PhotoCapture label="Photo facture CIE/SODECI (facultative)" value={photoFacture} onChange={setPhotoFacture} />
                   <SignaturePad label="Signature du souscripteur" />
                 </div>
               </section>
@@ -513,13 +537,13 @@ export default function OrangePreview() {
                   <ChampTexte label="Lieu de départ" value={voyage.lieuDepart} onChange={(lieuDepart) => setVoyage((ancien) => ({ ...ancien, lieuDepart }))} required maxLength={120} />
                   <ChampTexte label="Lieu d’arrivée" value={voyage.lieuArrivee} onChange={(lieuArrivee) => setVoyage((ancien) => ({ ...ancien, lieuArrivee }))} required maxLength={120} />
                   <ChampTexte label="Date de départ" type="date" value={voyage.dateDepart} onChange={(dateDepart) => setVoyage((ancien) => ({ ...ancien, dateDepart }))} required min={new Date().toISOString().slice(0, 10)} />
-                  <ChampTexte label="Nom du bénéficiaire" value={voyage.beneficiaireNom} onChange={(beneficiaireNom) => setVoyage((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
-                  <ChampTexte label="Téléphone du bénéficiaire" type="tel" value={voyage.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setVoyage((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
+                  <ChampTexte label="Nom & Prénoms de la personne en cas d’urgence" value={voyage.beneficiaireNom} onChange={(beneficiaireNom) => setVoyage((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
+                  <ChampTexte label="Numéro de la personne en cas d’urgence" type="tel" value={voyage.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setVoyage((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
                 </div>
               </section>
               <section style={{ marginTop: 20 }}>
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Signature</h3>
-                <SignaturePad label="Signature du souscripteur" />
+                <SignaturePad label="Signature de l’assuré" />
               </section>
             </>
           )}
