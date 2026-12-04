@@ -4,6 +4,7 @@ import { prisma } from "../db.js";
 import {
   CODES_PRODUITS_API_ORANGE,
   dureeContratOrangeAffichee,
+  dureeIncendieOrangeDeFormule,
   estProduitOrange,
   garantiesVoyageOrangePourPrime,
   PRODUITS_API_ORANGE,
@@ -234,7 +235,10 @@ export async function catalogueDuPartenaire(
       cycleFacturation: t.libelleVariante,
       // Produits Orange : texte à afficher au client avec les garanties.
       ...(estProduitOrange(p.code)
-        ? { dureeContrat: dureeContratOrangeAffichee(p.code)!, decompositionPrime: decompositionDuTarif(t) }
+        ? {
+            dureeContrat: dureeContratOrangeAffichee(p.code, undefined, dureeIncendieOrangeDeFormule(t.libelleVariante))!,
+            decompositionPrime: decompositionDuTarif(t),
+          }
         : {}),
       garanties:
         p.code === PRODUITS_API_ORANGE.VOYAGE

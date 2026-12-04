@@ -71,6 +71,25 @@ export function garantiesVoyageOrangePourPrime(prime: number, donnees: unknown):
 
 export const DUREE_INCENDIE_ORANGE_MOIS = 2;
 
+/**
+ * Durées au choix du Forfait Incendie (2026-12-04) : portées par le suffixe de la formule
+ * (« 500_6mois », « 1000_12mois ») ; les formules « 500 » et « 1000 » restent à 2 mois.
+ */
+export function dureeIncendieOrangeDeFormule(formule: string | null): number {
+  const suffixe = /_(6|12)mois$/.exec(formule ?? "");
+  return suffixe ? Number(suffixe[1]) : DUREE_INCENDIE_ORANGE_MOIS;
+}
+
+/** Durée choisie par le client, figée sur la souscription ; ventes d'avant le choix : 2 mois. */
+export function dureeIncendieOrangeMois(donneesSpecifiques: unknown): number {
+  const mois = (donneesSpecifiques as { dureeMois?: unknown } | null)?.dureeMois;
+  return mois === 6 || mois === 12 ? mois : DUREE_INCENDIE_ORANGE_MOIS;
+}
+
+export function libelleDureeMois(mois: number): string {
+  return mois === 12 ? "1 an" : `${mois} mois`;
+}
+
 type DecompositionPrime = { primeHT: number; fg: number; taxes: number };
 
 /**
@@ -79,8 +98,13 @@ type DecompositionPrime = { primeHT: number; fg: number; taxes: number };
  */
 export const DECOMPOSITION_PRIMES_ORANGE: Record<string, Record<number, DecompositionPrime>> = {
   [PRODUITS_API_ORANGE.INCENDIE]: {
+    // 2 mois ; puis 6 mois et 1 an (tableau fourni le 2026-12-04).
     500: { primeHT: 319, fg: 125, taxes: 56 },
     1_000: { primeHT: 639, fg: 250, taxes: 111 },
+    1_500: { primeHT: 958, fg: 375, taxes: 167 },
+    3_000: { primeHT: 1_917, fg: 750, taxes: 333 },
+    2_500: { primeHT: 1_597, fg: 625, taxes: 278 },
+    5_000: { primeHT: 3_194, fg: 1_250, taxes: 556 },
   },
   [PRODUITS_API_ORANGE.VOYAGE]: {
     250: { primeHT: 80, fg: 153, taxes: 17 },
@@ -156,14 +180,14 @@ export const CONFIRMATION_CONSTRUCTION_INCENDIE =
  * Voyage : l'affichage et le système diffèrent volontairement (2026-12-01) — le client lit « Durée du
  * trajet », le contrat s'arrête 24 h après le départ (paiementWave.ts). Ne pas les aligner.
  */
-export function dureeContratOrangeAffichee(code: string, profession?: unknown): string | null {
+export function dureeContratOrangeAffichee(code: string, profession?: unknown, dureeIncendieMois?: number): string | null {
   if (code === PRODUITS_API_ORANGE.ACCIDENTS) {
     // Sans profession (catalogue, avant la saisie) : les deux durées.
     return profession === undefined
       ? "2 mois (1 mois pour les livreurs et moto-taxis)"
       : `${dureeAccidentsOrangeMois(profession)} mois`;
   }
-  if (code === PRODUITS_API_ORANGE.INCENDIE) return `${DUREE_INCENDIE_ORANGE_MOIS} mois`;
+  if (code === PRODUITS_API_ORANGE.INCENDIE) return libelleDureeMois(dureeIncendieMois ?? DUREE_INCENDIE_ORANGE_MOIS);
   if (code === PRODUITS_API_ORANGE.VOYAGE) return "Durée du trajet";
   return null;
 }

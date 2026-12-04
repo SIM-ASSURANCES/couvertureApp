@@ -37,6 +37,8 @@ import {
   CONFIRMATION_CONSTRUCTION_INCENDIE,
   dureeAccidentsOrangeMois,
   dureeContratOrangeAffichee,
+  dureeIncendieOrangeDeFormule,
+  dureeIncendieOrangeMois,
   estProduitOrange,
   liensDocuments,
   garantiesVoyageOrangePourPrime,
@@ -363,7 +365,7 @@ partnerApiRouter.post(
       capitalGaranti: tarif.capitalGaranti,
       ...(estProduitOrange(produit.code)
         ? {
-            dureeContrat: dureeContratOrangeAffichee(produit.code),
+            dureeContrat: dureeContratOrangeAffichee(produit.code, undefined, dureeIncendieOrangeDeFormule(tarif.libelleVariante)),
             decompositionPrime: decompositionDuTarif(tarif),
             ...affichageProduitOrange(produit.code),
           }
@@ -592,7 +594,12 @@ async function souscrireProduitOrange(
       return apiError(res, 400, "formulaire_invalide", "Formulaire Incendie habitation invalide.", parsed.error.flatten());
     }
     if (!data.formule) {
-      return apiError(res, 400, "formule_requise", "Choisissez le tarif 500 ou 1000 FCFA.");
+      return apiError(
+        res,
+        400,
+        "formule_requise",
+        "Choisissez une formule : « 500 » ou « 1000 » (2 mois), « 500_6mois » ou « 1000_6mois » (6 mois), « 500_12mois » ou « 1000_12mois » (1 an)."
+      );
     }
     formule = data.formule;
     donneesSpecifiques = {
@@ -656,6 +663,9 @@ async function souscrireProduitOrange(
     );
   }
   formule = tarif.libelleVariante;
+  // Incendie : la durée vient de la formule choisie et reste figée sur la souscription.
+  if (produit.code === PRODUITS_API_ORANGE.INCENDIE) donneesSpecifiques.dureeMois = dureeIncendieOrangeDeFormule(formule);
+  const dureeIncendie = dureeIncendieOrangeMois(donneesSpecifiques);
 
   const commissionApi = await calculerCommissionApi(produit, tarif.primeHT ?? tarif.prime);
   const client = await resoudreOuCreerClient(data.prospect.telephone, data.prospect.nom, data.prospect.prenom);
@@ -702,7 +712,7 @@ async function souscrireProduitOrange(
   } else if (produit.code === PRODUITS_API_ORANGE.ACCIDENTS) {
     dateFinEstimee.setMonth(dateFinEstimee.getMonth() + dureeAccidentsOrangeMois(donneesSpecifiques.profession));
   } else {
-    dateFinEstimee.setMonth(dateFinEstimee.getMonth() + 2);
+    dateFinEstimee.setMonth(dateFinEstimee.getMonth() + dureeIncendie);
   }
 
   await notifyPartenaire(
@@ -734,7 +744,7 @@ async function souscrireProduitOrange(
       dateFinEstimee: dateFinEstimee.toISOString(),
       delaiCarenceHeures: delaiCarenceOrangeHeures(produit.code),
     },
-    dureeContrat: dureeContratOrangeAffichee(produit.code, donneesSpecifiques.profession),
+    dureeContrat: dureeContratOrangeAffichee(produit.code, donneesSpecifiques.profession, dureeIncendie),
     garanties: tarif.donneesSpecifiques ?? null,
   }, undefined, 201);
 }
@@ -1376,7 +1386,8 @@ async function souscriptionApiDuPartenaire(req: PartnerRequest) {
 /** Raison pour laquelle le contrat ne se renouvelle pas par l'API ; `null` s'il le peut. */
 function motifNonRenouvelable(s: SouscriptionRenouvelable): string | null {
   if (s.waveStatut !== "confirme" || !s.numeroPolice) return "Cette souscription n'est pas encore confirmée.";
-  if (!produitAChoixDeFormule(s.produit.code)) return "Ce produit ne se renouvelle pas par l'API.";
+  // Produits Orange : Orange Money seulement, depuis l'espace client — jamais par l'API (Peya pay ou encaissement partenaire).
+  if (!produitAChoixDeFormule(s.produit.code) || estProduitOrange(s.produit.code)) return "Ce produit ne se renouvelle pas par l'API.";
   return null;
 }
 
@@ -1814,7 +1825,8 @@ partnerApiRouter.get(
         ? {
             dureeContrat: dureeContratOrangeAffichee(
               s.produit.code,
-              (s.donneesSpecifiques as { profession?: unknown } | null)?.profession
+              (s.donneesSpecifiques as { profession?: unknown } | null)?.profession,
+              dureeIncendieOrangeMois(s.donneesSpecifiques)
             ),
           }
         : {}),

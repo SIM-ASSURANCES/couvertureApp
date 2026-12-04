@@ -18,6 +18,7 @@ import {
   CONFIRMATION_CONSTRUCTION_INCENDIE,
   decompositionDuTarif,
   dureeContratOrangeAffichee,
+  dureeIncendieOrangeMois,
   MENTION_AMPERAGE_INCENDIE,
   PRODUITS_API_ORANGE,
 } from "./partnerOrangeProducts.js";
@@ -76,6 +77,8 @@ export type ContratIncendieOrange = Commun & {
   constructionConfirmee: boolean;
   /** Ventes d'avant la case de confirmation : type de construction déclaré à la souscription. */
   typeConstruction: string | null;
+  /** Dernière période ajoutée depuis l'espace client ; `null` tant que le contrat n'a pas été prolongé. */
+  prolongation: { debut: string; fin: string } | null;
   decomposition: Decomposition;
 };
 
@@ -93,13 +96,15 @@ export type ContratVoyageOrange = Commun & {
 
 function commun(s: Souscription, d: DonneesContratGenerique, codeProduit: string): Commun {
   const profession = (s.donneesSpecifiques as { profession?: unknown } | null)?.profession;
+  // Incendie prolongé : la durée affichée est celle de la dernière période payée.
+  const dureeIncendie = dureeIncendieOrangeMois(s.donneesSpecifiques);
   return {
     numeroPolice: d.numeroPolice ?? "",
     partenaire: d.partenaire,
     dateSouscription: s.createdAt.toISOString(),
     dateDebut: d.dateDebut ? d.dateDebut.toISOString() : "",
     dateFin: d.dateFin ? d.dateFin.toISOString() : "",
-    dureeContrat: dureeContratOrangeAffichee(codeProduit, profession),
+    dureeContrat: dureeContratOrangeAffichee(codeProduit, profession, dureeIncendie),
     nom: d.nom,
     prenom: d.prenom,
     telephone: d.telephone,
@@ -211,8 +216,18 @@ async function donneesContratIncendieOrange(
     referenceFacture: [d.refFacture, d.refSodeci].filter(Boolean).join(" / ") || null,
     constructionConfirmee: donnees.confirmeConstructionAssurable === true,
     typeConstruction: d.typeConstruction,
+    prolongation: await dernierePeriodeAjoutee(s),
     decomposition: await decompositionDeLaPrime(s),
   };
+}
+
+async function dernierePeriodeAjoutee(s: Souscription): Promise<{ debut: string; fin: string } | null> {
+  const p = await prisma.paiement.findFirst({
+    where: { souscriptionId: s.id, estRenouvellement: true, statut: "paye" },
+    orderBy: { numeroEcheance: "desc" },
+    select: { periodeDebut: true, periodeFin: true },
+  });
+  return p?.periodeDebut && p.periodeFin ? { debut: p.periodeDebut.toISOString(), fin: p.periodeFin.toISOString() } : null;
 }
 
 async function donneesContratVoyageOrange(
@@ -250,7 +265,7 @@ const STYLE_TABLEAUX = `<style>td.k{text-align:left;}.quatre td{text-align:left;
  */
 function chiffres(html: string): string {
   return html.replace(
-    /(&#?\w+;)|\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ampères|heures))?/g,
+    /(&#?\w+;)|\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ans?\b|ampères|heures))?/g,
     (trouve, entite) => (entite ? trouve : `<b class="chiffre">${trouve}</b>`)
   );
 }
@@ -338,6 +353,11 @@ async function renderContratIncendieOrange(c: ContratIncendieOrange): Promise<st
     <tr><td class="k">Téléphone</td><td>${val(c.telephone)}</td><td class="k">Date d'échéance</td><td>${dfr(c.dateFin)}</td></tr>
   </table>
   ${tableauPrime(c.montant, c.decomposition)}
+  ${
+    c.prolongation
+      ? `<div class="cg"><p><b>Contrat prolongé de ${chiffres(val(c.dureeContrat))}</b> : période du ${dfr(c.prolongation.debut)} au ${dfr(c.prolongation.fin)}, prime ci-dessus.</p></div>`
+      : ""
+  }
 
   <div class="cg">
     <p>Le présent contrat qui est conclu entre le souscripteur, ci-dessus mentionné, et SIM Assurances CI, 08 BP 4141 Abidjan 08, dénommée le Micro-Assureur, est constitué par :</p>

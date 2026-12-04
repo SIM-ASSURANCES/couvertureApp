@@ -26,6 +26,11 @@ const PRODUITS = [
     tarifs: [
       { libelleVariante: "500", prime: 500, capitalGaranti: 500_000, donneesSpecifiques: { incendie: 500_000 } },
       { libelleVariante: "1000", prime: 1_000, capitalGaranti: 1_000_000, donneesSpecifiques: { incendie: 1_000_000 } },
+      // Durées au choix (2026-12-04) : voir partnerOrangeProducts.ts::dureeIncendieOrangeDeFormule.
+      { libelleVariante: "500_6mois", prime: 1_500, capitalGaranti: 500_000, donneesSpecifiques: { incendie: 500_000 } },
+      { libelleVariante: "1000_6mois", prime: 3_000, capitalGaranti: 1_000_000, donneesSpecifiques: { incendie: 1_000_000 } },
+      { libelleVariante: "500_12mois", prime: 2_500, capitalGaranti: 500_000, donneesSpecifiques: { incendie: 500_000 } },
+      { libelleVariante: "1000_12mois", prime: 5_000, capitalGaranti: 1_000_000, donneesSpecifiques: { incendie: 1_000_000 } },
     ],
   },
   {

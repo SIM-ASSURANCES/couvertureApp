@@ -23,6 +23,7 @@ import {
   CODES_PRODUITS_API_ORANGE,
   affichageProduitOrange,
   dureeContratOrangeAffichee,
+  dureeIncendieOrangeDeFormule,
   garantiesVoyageOrangePourPrime,
   libelleBagagesOrange,
   PRODUITS_API_ORANGE,
@@ -104,7 +105,8 @@ partenairesRouter.get(
         formules: produit.tarifs.map((tarif) => ({
           id: tarif.libelleVariante ?? String(tarif.prime),
           prime: tarif.prime,
-          dureeContrat: dureeContratOrangeAffichee(produit.code),
+          capitalGaranti: tarif.capitalGaranti,
+          dureeContrat: dureeContratOrangeAffichee(produit.code, undefined, dureeIncendieOrangeDeFormule(tarif.libelleVariante)),
           garanties: garantiesApercuOrange(
             produit.code,
             tarif.prime,

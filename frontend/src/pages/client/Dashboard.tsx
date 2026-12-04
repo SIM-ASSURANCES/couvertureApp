@@ -227,12 +227,16 @@ export default function ClientDashboard() {
   // Fenêtre de renouvellement : choix de la formule (produit à deux formules) et/ou du moyen de paiement
   // (quand Orange Money est proposé). Incendie : pas de paiement en ligne (SMS, achat en boutique).
   const choixFormuleRenouvellement = formulesRenouvellement.options.length >= 2;
-  const choixMoyenRenouvellement = orangeMoneyDispo && moi?.produitType !== "incendie";
+  // Produits Orange Money : un seul moyen de paiement.
+  const paiementOrangeSeul = !!moi?.produitCode && estProduitOrange(moi.produitCode);
+  const choixMoyenRenouvellement = orangeMoneyDispo && moi?.produitType !== "incendie" && !paiementOrangeSeul;
+  // Forfait Incendie Orange : le client prolonge son contrat de la durée de son choix.
+  const prolongation = moi?.produitCode === "orange_incendie_habitation";
 
   /** Clic sur « Renouveler » : fenêtre de choix s'il y a quelque chose à choisir, sinon renouvellement direct. */
   function demanderRenouvellement() {
-    // Produits Orange Money : un seul moyen de paiement, pas de fenêtre de choix.
-    if (moi?.produitCode && estProduitOrange(moi.produitCode)) {
+    // Produit Orange sans durée au choix : paiement direct, pas de fenêtre.
+    if (paiementOrangeSeul && !choixFormuleRenouvellement) {
       renouveler(undefined, "orange_money");
       return;
     }
@@ -607,6 +611,8 @@ export default function ClientDashboard() {
                     ? "Veuillez patienter…"
                     : moi.produitType === "incendie"
                     ? "🔄 Renouveler (nouvelle réf.facture en boutique)"
+                    : prolongation
+                    ? "🔄 Prolonger mon contrat"
                     : `🔄 Renouveler mon contrat${moi.cycleFacturation ? ` (${moi.cycleFacturation === "mensuel" ? "1 mois" : "1 an"})` : ""}`}
                 </button>
               )}
@@ -622,10 +628,12 @@ export default function ClientDashboard() {
                   style={{ background: "#fff", borderRadius: 16, padding: 22, width: 420, maxWidth: "100%", maxHeight: "90vh", overflowY: "auto" }}
                 >
                   <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>
-                    {choixFormuleRenouvellement ? "Choisissez votre formule" : "Renouveler mon contrat"}
+                    {prolongation ? "Prolonger mon contrat" : choixFormuleRenouvellement ? "Choisissez votre formule" : "Renouveler mon contrat"}
                   </div>
                   <div style={{ color: "#5b6b80", fontSize: 13, marginBottom: 14 }}>
-                    {choixFormuleRenouvellement
+                    {prolongation
+                      ? "Choisissez la durée à ajouter à votre couverture. Paiement par Orange Money."
+                      : choixFormuleRenouvellement
                       ? "Votre contrat se renouvelle avec la formule que vous sélectionnez."
                       : "Choisissez comment payer votre renouvellement."}
                   </div>
@@ -651,7 +659,7 @@ export default function ClientDashboard() {
                           <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
                             <strong style={{ fontSize: 16, color: "#004b9c" }}>{o.libelle}</strong>
                             {o.formule === formulesRenouvellement.formuleActuelle && (
-                              <span style={{ fontSize: 11.5, color: "#5b6b80" }}>Formule actuelle</span>
+                              <span style={{ fontSize: 11.5, color: "#5b6b80" }}>{prolongation ? "Durée actuelle" : "Formule actuelle"}</span>
                             )}
                           </span>
                           {o.details.map((d) => (
@@ -713,12 +721,15 @@ export default function ClientDashboard() {
                     <button
                       type="button"
                       onClick={() =>
-                        renouveler(formuleChoisie || undefined, choixMoyenRenouvellement ? moyenRenouvellement : undefined)
+                        renouveler(
+                          formuleChoisie || undefined,
+                          paiementOrangeSeul ? "orange_money" : choixMoyenRenouvellement ? moyenRenouvellement : undefined
+                        )
                       }
                       disabled={renouvellement || (choixFormuleRenouvellement && !formuleChoisie)}
                       style={{ flex: 1, padding: "12px 0", background: "#004b9c", color: "#fff", border: "none", borderRadius: 12, fontWeight: 700, cursor: "pointer", opacity: renouvellement ? 0.5 : 1 }}
                     >
-                      {renouvellement ? "Veuillez patienter…" : "Renouveler et payer"}
+                      {renouvellement ? "Veuillez patienter…" : prolongation ? "Prolonger et payer" : "Renouveler et payer"}
                     </button>
                   </div>
                 </div>

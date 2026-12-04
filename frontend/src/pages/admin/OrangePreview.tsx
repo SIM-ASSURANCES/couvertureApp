@@ -14,7 +14,7 @@ type ProduitApercu = {
 };
 
 type GarantieProduit = { libelle: string; montant: number | null; detail: string | null };
-type FormuleProduitOrange = { id: string; prime: number; dureeContrat?: string | null; garanties: GarantieProduit[] };
+type FormuleProduitOrange = { id: string; prime: number; capitalGaranti: number; dureeContrat?: string | null; garanties: GarantieProduit[] };
 type CatalogueProduitsOrange = {
   produits: {
     code: string;
@@ -44,7 +44,7 @@ const PRODUITS: ProduitApercu[] = [
 /** Chiffres des garanties et durée du contrat : en gras et en bleu, avec leur unité (2026-12-04). */
 function Chiffres({ texte }: { texte: string }) {
   // split() avec un groupe capturant : les chiffres occupent les rangs impairs.
-  const morceaux = texte.split(/(\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ampères|heures))?)/);
+  const morceaux = texte.split(/(\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ans?\b|ampères|heures))?)/);
   return (
     <>
       {morceaux.map((morceau, i) => (i % 2 ? <b key={i} className="orange-preview-chiffre">{morceau}</b> : morceau))}
@@ -184,6 +184,7 @@ export default function OrangePreview() {
     beneficiaireTelephone: "",
   });
   const [incendie, setIncendie] = useState({
+    capital: "",
     formule: "",
     confirmeConstruction: false,
     referenceFacture: "",
@@ -341,13 +342,24 @@ export default function OrangePreview() {
           {selectedCode === "orange_incendie_habitation" && (
             <section className="orange-preview-formula">
               <ChampChoix
-                label="Formule"
+                label="Option (capital garanti)"
+                value={incendie.capital}
+                // Une autre option change les primes : la durée est à rechoisir.
+                onChange={(capital) => setIncendie((ancien) => ({ ...ancien, capital, formule: "" }))}
+                options={[...new Set(formulesProduit.map((formule) => formule.capitalGaranti))]
+                  .sort((a, b) => a - b)
+                  .map((capital) => ({ value: String(capital), label: `${capital.toLocaleString("fr-FR")} FCFA` }))}
+              />
+              <ChampChoix
+                label="Durée du contrat"
                 value={incendie.formule}
                 onChange={(formule) => setIncendie((ancien) => ({ ...ancien, formule }))}
-                options={formulesProduit.map((formule) => ({
-                  value: formule.id,
-                  label: `${formule.prime.toLocaleString("fr-FR")} FCFA`,
-                }))}
+                options={formulesProduit
+                  .filter((formule) => String(formule.capitalGaranti) === incendie.capital)
+                  .map((formule) => ({
+                    value: formule.id,
+                    label: `${formule.dureeContrat} — ${formule.prime.toLocaleString("fr-FR")} FCFA`,
+                  }))}
               />
             </section>
           )}

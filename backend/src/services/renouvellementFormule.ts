@@ -1,8 +1,9 @@
 // Choix de la formule au renouvellement, depuis l'espace client (refonte du 2026-11-10).
 //
-// Un produit qui propose deux formules laisse le client choisir celle de sa prochaine période :
+// Un produit qui propose plusieurs formules laisse le client choisir celle de sa prochaine période :
 //   - RelaxAccidents Frais Médicaux (grand public et Livreurs/MotoTaxis) : 1 000 F ou 500 F ;
-//   - RelaxMoto / RelaxAuto : mensuelle ou annuelle.
+//   - RelaxMoto / RelaxAuto : mensuelle ou annuelle ;
+//   - Forfait Incendie Orange : prolongation de 2 mois, 6 mois ou 1 an, à capital inchangé (2026-12-04).
 // Les autres produits se renouvellent à l'identique, comme avant.
 //
 // La formule choisie est portée par le paiement de renouvellement (`Paiement.formuleRenouvellement`)
@@ -12,6 +13,7 @@
 import type { Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
 import { capitalDecesDuTarif, estProduitRaf } from "./garantieDecesFraisMedicaux.js";
+import { dureeIncendieOrangeDeFormule, libelleDureeMois, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 
 type SouscriptionAvecProduit = Souscription & { produit: { code: string } };
 
@@ -32,7 +34,7 @@ function estRelaxMotoAuto(code: string): boolean {
 
 /** Ce produit propose-t-il le choix de la formule au renouvellement ? */
 export function produitAChoixDeFormule(code: string): boolean {
-  return estProduitRaf(code) || estRelaxMotoAuto(code);
+  return estProduitRaf(code) || estRelaxMotoAuto(code) || code === PRODUITS_API_ORANGE.INCENDIE;
 }
 
 /** Formules proposées au renouvellement, et celle du contrat en cours (`null` si elle n'est plus au barème). */
@@ -42,6 +44,23 @@ export async function optionsRenouvellement(
   if (!produitAChoixDeFormule(s.produit.code)) return { options: [], formuleActuelle: null };
 
   const tarifs = await prisma.tarifProduit.findMany({ where: { produitId: s.produitId }, orderBy: { prime: "desc" } });
+
+  if (s.produit.code === PRODUITS_API_ORANGE.INCENDIE) {
+    // Durées de l'option souscrite seulement : changer de capital en cours de couverture suppose un nouveau contrat.
+    const options = tarifs
+      .filter((t) => t.libelleVariante && t.capitalGaranti === s.capitalGaranti)
+      .sort((a, b) => a.prime - b.prime)
+      .map((t) => {
+        const duree = libelleDureeMois(dureeIncendieOrangeDeFormule(t.libelleVariante));
+        return {
+          formule: t.libelleVariante!,
+          libelle: duree,
+          montant: t.prime,
+          details: [`Capital garanti : ${fcfa(t.capitalGaranti)}`, `Prolonge votre couverture de ${duree}`],
+        };
+      });
+    return { options, formuleActuelle: tarifs.find((t) => t.prime === s.montantPrime)?.libelleVariante ?? null };
+  }
 
   if (estProduitRaf(s.produit.code)) {
     const options = tarifs
@@ -89,6 +108,22 @@ export async function appliquerFormuleRenouvellement(
 ): Promise<{ changee: boolean }> {
   const tarif = await prisma.tarifProduit.findFirst({ where: { produitId: s.produitId, libelleVariante: formule } });
   if (!tarif) throw new Error(`Formule de renouvellement « ${formule} » introuvable pour ${s.produit.code}.`);
+
+  if (s.produit.code === PRODUITS_API_ORANGE.INCENDIE) {
+    // Seule la durée change : la police suit la règle habituelle du délai de grâce.
+    await prisma.souscription.update({
+      where: { id: s.id },
+      data: {
+        capitalGaranti: tarif.capitalGaranti,
+        montantPrime: tarif.prime,
+        donneesSpecifiques: {
+          ...((s.donneesSpecifiques ?? {}) as Record<string, string | number | boolean>),
+          dureeMois: dureeIncendieOrangeDeFormule(formule),
+        },
+      },
+    });
+    return { changee: tarif.capitalGaranti !== s.capitalGaranti };
+  }
 
   if (estProduitRaf(s.produit.code)) {
     const changee = tarif.capitalGaranti !== s.capitalGaranti || tarif.prime !== s.montantPrime;
