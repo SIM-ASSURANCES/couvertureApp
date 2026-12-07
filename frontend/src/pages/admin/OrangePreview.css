@@ -104,6 +104,33 @@
   padding: 28px 32px 32px;
 }
 
+.orange-preview-menu {
+  display: grid;
+  /* minmax(0) : les deux boutons restent égaux, même quand « Renouvellement » est à l'étroit. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.orange-preview-menu:not(:last-child) {
+  margin-bottom: 20px;
+}
+
+.orange-preview-choix {
+  padding: 14px 10px;
+  border: 2px solid #004b9c;
+  border-radius: 14px;
+  background: #fff;
+  color: #004b9c;
+  font-weight: 800;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.orange-preview-choix[aria-pressed="true"] {
+  background: #004b9c;
+  color: #fff;
+}
+
 .orange-preview-invite {
   font-weight: 800;
   font-size: 17px;
@@ -192,5 +219,13 @@
   .orange-preview-corps {
     padding-left: 18px;
     padding-right: 18px;
+  }
+}
+
+@media (max-width: 360px) {
+  .orange-preview-choix {
+    padding-left: 2px;
+    padding-right: 2px;
+    font-size: 12.5px;
   }
 }

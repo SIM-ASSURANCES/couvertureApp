@@ -241,9 +241,10 @@ export default function OrangePreview() {
   } = useFetch<CatalogueProduitsOrange>(globalSuperAdmin ? "/partenaires/orange-preview/catalogue" : null);
 
   const [selectedCode, setSelectedCode] = useState(PRODUITS[0].code);
-  // false = liste des produits (comme le choix de produit public) ; true = formulaire du produit.
+  // false = accueil (« Je souscris » / « Renouvellement ») ; true = formulaire du produit.
   const [ouvert, setOuvert] = useState(false);
-  const [renouvellement, setRenouvellement] = useState(false);
+  // Bouton choisi à l'accueil : un seul parcours affiché à la fois sous les deux boutons.
+  const [menu, setMenu] = useState<"" | "souscription" | "renouvellement">("");
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const [prospect, setProspect] = useState<Prospect>({
@@ -374,65 +375,81 @@ export default function OrangePreview() {
         <div className="orange-preview-entete">
           <img src="/logo_sim.webp" alt="SIM Assurances" />
           <div className="orange-preview-titre">
-            {renouvellement ? "Renouveler mon contrat" : ouvert ? produit.nom : "Assurances Orange Money"}
+            {ouvert ? produit.nom : "Assurances Orange Money"}
           </div>
           <div className="orange-preview-via">via SIM Assurances</div>
         </div>
         <div className="orange-preview-corps">
-          {renouvellement ? (
+          {!ouvert ? (
             <>
-              <button type="button" className="orange-preview-retour" onClick={() => setRenouvellement(false)}>
-                ← Retour au choix du produit
-              </button>
-              <ApercuRenouvellement
-                formulesIncendie={catalogueOrange?.produits.find((p) => p.code === "orange_incendie_habitation")?.formules ?? []}
-              />
-            </>
-          ) : !ouvert ? (
-            <>
-              <div className="orange-preview-invite">Choisissez votre produit</div>
-              <div className="orange-preview-aide">
-                Sélectionnez le produit qui vous intéresse pour poursuivre votre souscription.
+              <div className="orange-preview-menu">
+                <button
+                  type="button"
+                  className="orange-preview-choix"
+                  aria-pressed={menu === "souscription"}
+                  onClick={() => setMenu("souscription")}
+                >
+                  Je souscris
+                </button>
+                <button
+                  type="button"
+                  className="orange-preview-choix"
+                  aria-pressed={menu === "renouvellement"}
+                  onClick={() => setMenu("renouvellement")}
+                >
+                  Renouvellement
+                </button>
               </div>
-              {catalogueError && <ErrorBox message={`Impossible de charger les produits : ${catalogueError}`} />}
-              {catalogueLoading && <Loader label="Chargement des produits…" />}
-              {!catalogueLoading && !catalogueError && (
-                <div className="orange-preview-liste">
-                  {PRODUITS.map((item) => {
-                    const prime = primeDepart(item.code);
-                    return (
-                      <button
-                        key={item.code}
-                        type="button"
-                        className="orange-preview-produit"
-                        disabled={prime === null}
-                        onClick={() => {
-                          setSelectedCode(item.code);
-                          setOuvert(true);
-                        }}
-                      >
-                        <span>
-                          <span className="orange-preview-nom">{item.nom}</span>
-                          {prime === null ? (
-                            <span className="orange-preview-bientot">Bientôt disponible</span>
-                          ) : (
-                            <span className="orange-preview-prix">À partir de {fcfa(prime)}</span>
-                          )}
-                        </span>
-                        {prime !== null && <span className="orange-preview-fleche" aria-hidden="true">→</span>}
-                      </button>
-                    );
-                  })}
-                </div>
+
+              {menu === "souscription" && (
+                <>
+                  <div className="orange-preview-invite">Je souscris à un produit</div>
+                  <div className="orange-preview-aide">
+                    Sélectionnez le produit qui vous intéresse pour poursuivre votre souscription.
+                  </div>
+                  {catalogueError && <ErrorBox message={`Impossible de charger les produits : ${catalogueError}`} />}
+                  {catalogueLoading && <Loader label="Chargement des produits…" />}
+                  {!catalogueLoading && !catalogueError && (
+                    <div className="orange-preview-liste">
+                      {PRODUITS.map((item) => {
+                        const prime = primeDepart(item.code);
+                        return (
+                          <button
+                            key={item.code}
+                            type="button"
+                            className="orange-preview-produit"
+                            disabled={prime === null}
+                            onClick={() => {
+                              setSelectedCode(item.code);
+                              setOuvert(true);
+                            }}
+                          >
+                            <span>
+                              <span className="orange-preview-nom">{item.nom}</span>
+                              {prime === null ? (
+                                <span className="orange-preview-bientot">Bientôt disponible</span>
+                              ) : (
+                                <span className="orange-preview-prix">À partir de {fcfa(prime)}</span>
+                              )}
+                            </span>
+                            {prime !== null && <span className="orange-preview-fleche" aria-hidden="true">→</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
-              <button
-                type="button"
-                className="btn btn-ghost"
-                style={{ marginTop: 16, width: "100%", justifyContent: "center" }}
-                onClick={() => setRenouvellement(true)}
-              >
-                Renouveler mon contrat
-              </button>
+
+              {menu === "renouvellement" && (
+                <>
+                  <div className="orange-preview-invite">Renouveler mon contrat</div>
+                  <div className="orange-preview-aide">Saisissez le numéro de téléphone utilisé à la souscription.</div>
+                  <ApercuRenouvellement
+                    formulesIncendie={catalogueOrange?.produits.find((p) => p.code === "orange_incendie_habitation")?.formules ?? []}
+                  />
+                </>
+              )}
             </>
           ) : (
             <div>
