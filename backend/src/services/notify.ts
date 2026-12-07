@@ -315,6 +315,20 @@ export function messageRelaxVoyageActive(prenom: string, numeroPolice: string, p
 }
 
 /**
+ * Produits de la clé Orange (2026-12-07) : le client n'a pas d'espace client SIM, le SMS d'activation
+ * confirme seulement la souscription, sans mot de passe ni lien.
+ */
+export function messageSouscriptionOrange(prenom: string, produit: string, numeroPolice: string) {
+  return `SIM Assurances : ${prenom}, votre souscription ${produit} est confirmée. N° police : ${numeroPolice}.`;
+}
+
+/** Rappel d'échéance d'un produit Orange : le renouvellement se fait par Orange Money, avec le numéro. */
+export function messageRappelEcheanceOrange(prenom: string, produit: string, joursRestants: number) {
+  const quand = joursRestants <= 0 ? "aujourd'hui" : `dans ${joursRestants} jours`;
+  return `SIM Assurances : ${prenom}, votre ${produit} arrive à échéance ${quand}. Renouvelez par Orange Money avec votre numéro de téléphone.`;
+}
+
+/**
  * Réinitialisation du mot de passe client par un admin (à la demande du
  * client, ou pour tout autre motif) — texte dédié, distinct de
  * `messageClientRelax` dont le "contrat activé" serait trompeur ici.

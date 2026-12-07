@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import type { Carte, Document, Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
 import { lienClientRelax, messageCarteDisponible, sendSMS } from "./notify.js";
+import { estProduitOrange } from "./partnerOrangeProducts.js";
 
 // =====================================================================
 // Intégration NOVELIA (carte de prise en charge) — deux appels :
@@ -480,9 +481,14 @@ export async function synchroniserNovelia(carteId: string, { rattrapage = false 
   }
 }
 
-/** Prévient le client qu'une carte retardée est enfin disponible (un SMS par carte rattrapée). */
-export async function annoncerCarteDisponible(telephone: string): Promise<void> {
-  await sendSMS(telephone, messageCarteDisponible(lienClientRelax())).catch((e) => console.error("[novelia] SMS carte disponible", e));
+/**
+ * Prévient le client qu'une carte retardée est enfin disponible (un SMS par carte rattrapée). Rien pour
+ * la clé Orange : le message renvoie à l'espace client, que ces clients n'ont pas ; Orange lit la carte
+ * par l'API.
+ */
+export async function annoncerCarteDisponible(s: { telephone: string; produit: { code: string } }): Promise<void> {
+  if (estProduitOrange(s.produit.code)) return;
+  await sendSMS(s.telephone, messageCarteDisponible(lienClientRelax())).catch((e) => console.error("[novelia] SMS carte disponible", e));
 }
 
 async function envoyerANovelia(carte: Carte, rattrapage: boolean): Promise<void> {
@@ -524,7 +530,7 @@ async function envoyerANovelia(carte: Carte, rattrapage: boolean): Promise<void>
       },
     });
     // SMS seulement si le client a attendu : un envoi réussi du premier coup est déjà couvert par le SMS d'activation.
-    if (rattrapage || carte.syncTentatives > 0 || carte.syncDerniereErreur) await annoncerCarteDisponible(s.telephone);
+    if (rattrapage || carte.syncTentatives > 0 || carte.syncDerniereErreur) await annoncerCarteDisponible(s);
     return;
   }
 

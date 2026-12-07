@@ -1,12 +1,12 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "../db.js";
-import { getWaveSession, newNumeroPolice, numeroPoliceRenouvellement, genererMotDePasseClient, lienClientRelax, messageClientRelax, messageClientSante, messageRelaxVoyageActive, sendSMS, dateDebutPremiereActivation } from "./notify.js";
+import { getWaveSession, newNumeroPolice, numeroPoliceRenouvellement, genererMotDePasseClient, lienClientRelax, messageClientRelax, messageClientSante, messageRelaxVoyageActive, messageSouscriptionOrange, sendSMS, dateDebutPremiereActivation } from "./notify.js";
 import { genererCarte, renouvelerCarte } from "./novelia.js";
 import { emettreFacture } from "./facture.js";
 import { DUREE_CONTRAT_SANTE_MOIS, estProduitSante, paiementBloqueParValidation } from "./assurancesSante.js";
 import { cycleDeSouscription, estProduitDommagesAvecPeriodicite } from "./periodiciteDommages.js";
 import { appliquerFormuleRenouvellement } from "./renouvellementFormule.js";
-import { dureeAccidentsOrangeMois, dureeIncendieOrangeMois, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
+import { dureeAccidentsOrangeMois, dureeIncendieOrangeMois, estProduitOrange, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 import type { Paiement } from "@prisma/client";
 
 /**
@@ -166,7 +166,7 @@ async function activerOuProlonger(p: Paiement): Promise<void | false> {
   if (p.numeroEcheance === 1) {
     const s = await prisma.souscription.findUnique({
       where: { id: p.souscriptionId },
-      include: { produit: { select: { code: true } } },
+      include: { produit: { select: { code: true, libelle: true } } },
     });
     if (!s || s.statutAbonnement || s.waveStatut === "confirme") return; // déjà activé (idempotence)
 
@@ -204,8 +204,10 @@ async function activerOuProlonger(p: Paiement): Promise<void | false> {
 
       // Accès espace client — ouvert à tous les produits formule unique SAUF
       // RelaxVoyage : couverture 24h non renouvelable, un compte n'aurait
-      // aucune utilité (décision 2026-09-18).
-      const motDePasse = estRelaxVoyage ? null : genererMotDePasseClient();
+      // aucune utilité (décision 2026-09-18) ; et SAUF les produits de la clé
+      // Orange, dont les clients restent chez Orange (décision 2026-12-07).
+      const venteOrange = estProduitOrange(s.produit.code);
+      const motDePasse = estRelaxVoyage || venteOrange ? null : genererMotDePasseClient();
 
       await prisma.souscription.update({
         where: { id: s.id },
@@ -226,9 +228,11 @@ async function activerOuProlonger(p: Paiement): Promise<void | false> {
         // Santé : le SMS annonce aussi la carte physique, remise sous 7 jours.
         const message = estProduitSante(s.produit.code) ? messageClientSante : messageClientRelax;
         await sendSMS(s.telephone, message(numeroPolice, motDePasse, lienClientRelax()));
-      } else {
-        const libelle = s.produit.code === PRODUITS_API_ORANGE.VOYAGE ? "assurance Voyage" : "RelaxVoyage";
+      } else if (estRelaxVoyage) {
+        const libelle = venteOrange ? "assurance Voyage" : "RelaxVoyage";
         await sendSMS(s.telephone, messageRelaxVoyageActive(s.prenom ?? "", numeroPolice, libelle));
+      } else {
+        await sendSMS(s.telephone, messageSouscriptionOrange(s.prenom ?? "", s.produit.libelle, numeroPolice));
       }
       await genererCarte(s.id).catch((err) => console.error("[carte] génération échouée pour", s.id, err));
       return;

@@ -17,6 +17,7 @@ export type EtatCarteNovelia = {
   bordereau: string | null;
   peutSynchroniser: boolean;
   confirmationRequise: boolean;
+  clientPrevenuParSms?: boolean;
 };
 
 const CAUSES: Record<NonNullable<EtatCarteNovelia["cause"]>, string> = {
@@ -54,7 +55,9 @@ export async function synchroniserCarteNovelia(souscriptionId: string, etat: Eta
 }
 
 export function messageResultat(etat: EtatCarteNovelia): string {
-  if (etat.etat === "emise") return "Carte NOVELIA émise ✓ Le client est prévenu par SMS.";
+  if (etat.etat === "emise") {
+    return etat.clientPrevenuParSms === false ? "Carte NOVELIA émise ✓" : "Carte NOVELIA émise ✓ Le client est prévenu par SMS.";
+  }
   if (etat.etat === "en_attente") return "NOVELIA n'a pas répondu : nouvelle tentative automatique programmée.";
   return "Échec de la synchronisation : voir le détail de la carte.";
 }

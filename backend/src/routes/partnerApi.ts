@@ -2078,7 +2078,9 @@ partnerApiRouter.get(
           res,
           409,
           "carte_novelia_en_attente",
-          "La carte de prise en charge est en cours d'émission par NOVELIA. Réessayez plus tard ; l'assuré est prévenu par SMS si elle est émise avec retard."
+          estProduitOrange(s.produit.code)
+            ? "La carte de prise en charge est en cours d'émission par NOVELIA. Réessayez plus tard : l'assuré n'est pas prévenu par SMS."
+            : "La carte de prise en charge est en cours d'émission par NOVELIA. Réessayez plus tard ; l'assuré est prévenu par SMS si elle est émise avec retard."
         );
       }
       const fichier = await telechargerFichierCarte(bordereau);

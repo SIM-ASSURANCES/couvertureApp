@@ -1,5 +1,6 @@
 import { prisma } from "../db.js";
-import { sendSMS, messageRappelEcheance, lienClientRelax } from "./notify.js";
+import { sendSMS, messageRappelEcheance, messageRappelEcheanceOrange, lienClientRelax } from "./notify.js";
+import { estProduitOrange, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 
 /**
  * Bornes [minuit, minuit+1j) du jour tombant `joursDepuisAujourdhui` jours à
@@ -36,8 +37,9 @@ export async function envoyerRelancesEcheance(
 
     const [generiques, accidents, incendies] = await Promise.all([
       prisma.souscription.findMany({
-        where: { waveStatut: "confirme", dateFin: plage },
-        select: { telephone: true, prenom: true },
+        // Le Voyage de la clé Orange ne se renouvelle pas : aucun rappel.
+        where: { waveStatut: "confirme", dateFin: plage, produit: { code: { not: PRODUITS_API_ORANGE.VOYAGE } } },
+        select: { telephone: true, prenom: true, produit: { select: { code: true, libelle: true } } },
       }),
       prisma.souscriptionAccident.findMany({
         where: { waveStatut: "confirme", dateFin: plage },
@@ -49,8 +51,19 @@ export async function envoyerRelancesEcheance(
       }),
     ]);
 
-    for (const s of [...generiques, ...accidents, ...incendies]) {
-      await sendSMS(s.telephone, messageRappelEcheance(s.prenom ?? "", joursRestants, lien));
+    // Type explicite : sans lui, la fusion des trois listes fait perdre `produit` à TypeScript.
+    const destinataires: { telephone: string; prenom: string | null; produit?: { code: string; libelle: string } }[] = [
+      ...generiques,
+      ...accidents,
+      ...incendies,
+    ];
+    for (const s of destinataires) {
+      // Les clients de la clé Orange n'ont pas d'espace client : leur rappel ne les y renvoie pas.
+      const message =
+        s.produit && estProduitOrange(s.produit.code)
+          ? messageRappelEcheanceOrange(s.prenom ?? "", s.produit.libelle, joursRestants)
+          : messageRappelEcheance(s.prenom ?? "", joursRestants, lien);
+      await sendSMS(s.telephone, message);
       envoyes++;
     }
   }

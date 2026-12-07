@@ -15,6 +15,7 @@ import {
   synchroniserNovelia,
   type CauseNovelia,
 } from "./novelia.js";
+import { estProduitOrange } from "./partnerOrangeProducts.js";
 
 const DELAI_TELECHARGEMENT_MS = 20_000;
 
@@ -31,6 +32,8 @@ export type EtatCarteNovelia = {
   peutSynchroniser: boolean;
   /** NOVELIA a rejeté la demande : renvoi réservé au Super Admin, après confirmation. */
   confirmationRequise: boolean;
+  /** `false` pour la clé Orange : aucun SMS de carte n'est envoyé à ces clients. */
+  clientPrevenuParSms: boolean;
 };
 
 export class ErreurCarteNovelia extends Error {
@@ -74,6 +77,7 @@ export function etatCarteNovelia(
     bordereau: bordereauDeLaCarte(carte),
     peutSynchroniser: (etat === "echec" || etat === "en_attente" || etat === "non_envoyee") && cause !== "reponse_illisible" && !echu,
     confirmationRequise: cause === "rejet",
+    clientPrevenuParSms: !estProduitOrange(s.produit.code),
   };
 }
 
@@ -172,7 +176,7 @@ export async function enregistrerReferences(
       syncProchaineTentativeAt: null,
     },
   });
-  await annoncerCarteDisponible(s.telephone);
+  await annoncerCarteDisponible(s);
   return (await etatDeLaSouscription(s.id))!;
 }
 
