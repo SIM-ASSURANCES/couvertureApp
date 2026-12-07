@@ -316,7 +316,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
         tags: ["Souscriptions"],
         summary: "Crée une souscription en attente de confirmation de paiement",
         description:
-          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis. Pour Orange, `dureeContrat` (catalogue, devis, souscription) est le texte à afficher au client avec les garanties ; Voyage affiche la durée du trajet, la couverture système s'arrêtant 24 h après le départ. Accidents et Incendie prennent effet 24 h après le paiement (délai de carence). Incendie : la formule fixe le capital ET la durée — « 500 » / « 1000 » (2 mois), « 500_6mois » / « 1000_6mois » (6 mois), « 500_12mois » / « 1000_12mois » (1 an) ; le client peut ensuite prolonger son contrat depuis son espace client SIM (Orange Money).",
+          "Portée requise : `souscriptions:write`. La clé standard n'accepte que les produits standard et utilise `confirmer-paiement`. La clé Orange Money dédiée n'accepte que `orange_accidents_frais_medicaux`, `orange_incendie_habitation` et `orange_voyage`; elle doit transmettre le formulaire spécifique correspondant, puis appeler `paiement-orange-money`. Les identifiants de formule et les garanties sont renvoyés par le catalogue/devis. Pour Orange, `dureeContrat` (catalogue, devis, souscription) est le texte à afficher au client avec les garanties ; Voyage affiche la durée du trajet, la couverture système s'arrêtant 24 h après le départ. Accidents et Incendie prennent effet 24 h après le paiement (délai de carence). Incendie : la formule fixe le capital ET la durée — « 500 » / « 1000 » (2 mois), « 500_6mois » / « 1000_6mois » (6 mois), « 500_12mois » / « 1000_12mois » (1 an) ; le renouvellement d'un contrat Orange se fait par POST /renouvellement/contrats puis /souscriptions/{id}/renouvellement-orange-money.",
         parameters: [idempotencyHeader],
         requestBody: {
           required: true,
@@ -353,7 +353,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                     properties: { nom: { type: "string" }, telephone: { type: "string" } },
                   },
                   formulaire: {
-                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige tout ce que demande la carte de prise en charge : pieceIdentiteUrl, selfieUrl, prospect.civilite, prospect.sexe, prospect.dateNaissance, prospect.numeroPieceIdentite, formulaire.typePiece, formulaire.ville, formulaire.commune et formulaire.adresse. La clé formulaire.beneficiaire désigne la personne en cas d'urgence (nom et prénoms, numéro). Incendie exige la confirmation confirmeConstructionAssurable (maison ni en bois, ni à toiture en paille ou plastique) et la référence d'une facture CIE ou SODECI (referenceFactureCieSodeci) ; la photo de la facture (factureCieSodeciUrl) est facultative.",
+                    description: "Obligatoire pour une clé Orange Money. Choisissez la forme selon le code produit. Accidents exige tout ce que demande la carte de prise en charge : pieceIdentiteUrl, selfieUrl, prospect.civilite, prospect.sexe, prospect.dateNaissance, prospect.numeroPieceIdentite, formulaire.typePiece, formulaire.ville, formulaire.commune et formulaire.adresse. La clé formulaire.beneficiaire désigne, pour Accidents, le bénéficiaire en cas de décès et, pour Voyage, la personne en cas d'urgence (nom et prénoms, numéro). Incendie exige la confirmation confirmeConstructionAssurable (maison ni en bois, ni à toiture en paille ou plastique) et la référence d'une facture CIE ou SODECI (referenceFactureCieSodeci) ; la photo de la facture (factureCieSodeciUrl) est facultative.",
                     oneOf: [
                       {
                         title: "Accidents Frais Médicaux",
@@ -367,7 +367,7 @@ export const openapiPartnerV1: Record<string, unknown> = {
                           typePiece: { type: "string", enum: ["CNI", "Passeport", "Autres"] },
                           beneficiaire: {
                             type: "object",
-                            description: "Personne en cas d'urgence : nom et prénoms, numéro de téléphone.",
+                            description: "Bénéficiaire en cas de décès : nom et prénoms, numéro de téléphone.",
                             required: ["nom", "telephone"],
                             properties: { nom: { type: "string" }, telephone: { type: "string" } },
                           },
@@ -738,6 +738,150 @@ export const openapiPartnerV1: Record<string, unknown> = {
           "402": reponseErreur("`paiement_refuse` (Peya pay)."),
           "404": reponseErreur("`souscription_inconnue` ou `renouvellement_inconnu`."),
           "502": reponseErreur("`peya_pay_erreur`."),
+        },
+      },
+    },
+    "/renouvellement/contrats": {
+      post: {
+        tags: ["Renouvellement"],
+        summary: "Clé Orange Money : contrats d'un client à partir de son numéro",
+        description:
+          "Portée requise : `souscriptions:read`. Réservé à la clé Orange Money. Un seul champ : `telephone`. Renvoie les contrats confirmés vendus par vous pour ce numéro (échéance la plus proche d'abord), sans nom, pièce ni document. `formules` n'est rempli que si le contrat a plusieurs durées (Incendie, à capital inchangé) : faites alors choisir le client. L'assurance Voyage est listée avec `renouvelable: false`. Le numéro identifie sans authentifier : n'envoyez que le numéro dont vous avez vérifié que l'utilisateur est titulaire.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", required: ["telephone"], properties: { telephone: { type: "string", example: "0700000000" } } },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Contrats du client (liste vide si aucun).",
+            content: {
+              "application/json": {
+                schema: enveloppeSucces({
+                  type: "object",
+                  properties: {
+                    contrats: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          souscriptionId: { type: "string" },
+                          numeroPolice: { type: "string" },
+                          produit: { type: "string" },
+                          libelleProduit: { type: "string" },
+                          capitalGaranti: { type: "integer" },
+                          dateDebut: { type: ["string", "null"], format: "date-time" },
+                          dateFin: { type: ["string", "null"], format: "date-time" },
+                          statut: { type: "string", enum: ["en_cours", "expire"] },
+                          renouvelable: { type: "boolean" },
+                          motif: { type: ["string", "null"] },
+                          montant: { type: ["integer", "null"], description: "Reconduction à l'identique." },
+                          dureeAjoutee: { type: ["string", "null"] },
+                          formules: {
+                            type: "array",
+                            items: {
+                              type: "object",
+                              properties: {
+                                formule: { type: "string" },
+                                duree: { type: "string" },
+                                montant: { type: "integer" },
+                                details: { type: "array", items: { type: "string" } },
+                                formuleActuelle: { type: "boolean" },
+                              },
+                            },
+                          },
+                          renouvellementUrl: { type: ["string", "null"] },
+                        },
+                      },
+                    },
+                  },
+                }),
+              },
+            },
+          },
+          "400": reponseErreur("`telephone_invalide`."),
+          "403": reponseErreur("`canal_api_invalide`."),
+        },
+      },
+    },
+    "/souscriptions/{id}/renouvellement-orange-money": {
+      post: {
+        tags: ["Renouvellement"],
+        summary: "Clé Orange Money : lance le renouvellement et ouvre le paiement",
+        description:
+          "Portée requise : `souscriptions:write`. Redirigez le client vers `paymentUrl`, puis suivez `statutUrl`. `formule` : seulement si le contrat en propose plusieurs ; absente = reconduction à l'identique. Le contrat n'est prolongé qu'une fois le paiement Orange Money confirmé.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, idempotencyHeader],
+        requestBody: {
+          required: false,
+          content: { "application/json": { schema: { type: "object", properties: { formule: { type: "string" } } } } },
+        },
+        responses: {
+          "201": {
+            description: "Paiement Orange Money ouvert.",
+            content: {
+              "application/json": {
+                schema: enveloppeSucces({
+                  type: "object",
+                  properties: {
+                    renouvellementId: { type: "string" },
+                    souscriptionId: { type: "string" },
+                    numeroPolice: { type: "string" },
+                    formule: { type: ["string", "null"] },
+                    duree: { type: "string" },
+                    montant: { type: "integer" },
+                    statut: { type: "string", enum: ["en_attente"] },
+                    paymentUrl: { type: "string", format: "uri" },
+                    statutUrl: { type: "string" },
+                  },
+                }),
+              },
+            },
+          },
+          "400": reponseErreur("`formule_inconnue` ou `idempotency_key_requis`."),
+          "403": reponseErreur("`canal_api_invalide`."),
+          "404": reponseErreur("`souscription_inconnue`."),
+          "409": reponseErreur("`non_renouvelable`."),
+          "502": reponseErreur("`orange_money_erreur`."),
+          "503": reponseErreur("`orange_money_indisponible`."),
+        },
+      },
+    },
+    "/souscriptions/{id}/renouvellement/{renouvellementId}": {
+      get: {
+        tags: ["Renouvellement"],
+        summary: "Clé Orange Money : statut d'un renouvellement",
+        description:
+          "Portée requise : `souscriptions:read`. `renouvelee` quand Orange Money a confirmé le paiement ; `dateFin`, `numeroFacture` et les documents sont alors à jour. Le numéro de police peut changer si le contrat avait expiré depuis plus de 2 jours.",
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+          { name: "renouvellementId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": {
+            description: "Statut du renouvellement.",
+            content: {
+              "application/json": {
+                schema: enveloppeSucces({
+                  type: "object",
+                  properties: {
+                    renouvellementId: { type: "string" },
+                    souscriptionId: { type: "string" },
+                    statut: { type: "string", enum: ["renouvelee", "en_attente"] },
+                    montant: { type: "integer" },
+                    numeroPolice: { type: ["string", "null"] },
+                    dateFin: { type: ["string", "null"], format: "date-time" },
+                    numeroFacture: { type: ["string", "null"] },
+                    documents: { type: ["object", "null"] },
+                  },
+                }),
+              },
+            },
+          },
+          "403": reponseErreur("`canal_api_invalide`."),
+          "404": reponseErreur("`souscription_inconnue` ou `renouvellement_inconnu`."),
         },
       },
     },

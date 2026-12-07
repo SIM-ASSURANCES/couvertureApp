@@ -27,7 +27,8 @@ import {
 } from "../services/cataloguePartenaire.js";
 import { dateDebutPremiereActivation } from "../services/notify.js";
 import { confirmerEcheance } from "../services/paiementWave.js";
-import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney } from "../services/paiementOrangeMoney.js";
+import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney, synchroniserOrangeMoneyPour } from "../services/paiementOrangeMoney.js";
+import { contratsOrangeDuTelephone, offreRenouvellementOrange } from "../services/renouvellementOrange.js";
 import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
 import {
   affichageProduitOrange,
@@ -63,7 +64,7 @@ import { genererPdfContrat, typeContratDuProduit } from "./contrats.js";
 import { chargerDonneesFacture, emettreFacture } from "../services/facture.js";
 import { renderFactureHtml } from "../services/factureHtml.js";
 import { htmlToPdf } from "../services/pdf.js";
-import { resoudreOuCreerClient } from "../services/clients.js";
+import { normaliserTelephone, resoudreOuCreerClient } from "../services/clients.js";
 import { aGarantieDeces, avecBeneficiaire, beneficiaireAStocker } from "../services/beneficiaireDeces.js";
 import { capitalDecesDuTarif, estProduitRaf } from "../services/garantieDecesFraisMedicaux.js";
 import { refusSiCumulRelaxAccidents } from "../services/cumulRelaxAccidents.js";
@@ -1182,25 +1183,42 @@ const confirmerPaiementSchema = z.object({
   datePaiement: z.coerce.date().optional(),
 });
 
+/** Refus d'une clé qui n'est pas la clé Orange Money ; `null` si l'appel peut continuer. */
+function refusSiPasCleOrange(req: PartnerRequest, res: Response): Response | null {
+  if (req.partner!.canal === "orange_money") return null;
+  return apiError(res, 403, "canal_api_invalide", "Cette opération exige une clé API Orange Money dédiée.");
+}
+
+/** Conditions d'un paiement Orange Money (clé dédiée, bac à sable en test, service configuré). */
+function refusPaiementOrange(req: PartnerRequest, res: Response): Response | null {
+  const refus = refusSiPasCleOrange(req, res);
+  if (refus) return refus;
+  if (req.partner!.env === "test" && !orangeMoneySandboxDisponible()) {
+    return apiError(
+      res,
+      503,
+      "orange_money_sandbox_indisponible",
+      "Une clé API de test exige un bac à sable Orange Money configuré."
+    );
+  }
+  if (!orangeMoneyDisponible()) {
+    return apiError(res, 503, "orange_money_indisponible", "Orange Money n'est pas configuré sur cette application.");
+  }
+  return null;
+}
+
+/** Page affichée au client au retour d'Orange (le partenaire suit le statut par l'API). */
+function retourOrangeUrl(): string {
+  const base = (process.env.APP_PUBLIC_URL || "http://localhost:5173").replace(/\/+$/, "");
+  return `${base}/?paiement=orange_money`;
+}
+
 partnerApiRouter.post(
   "/v1/souscriptions/:id/paiement-orange-money",
   requireScope("souscriptions:write"),
   withIdempotency(),
   asyncHandler(async (req: PartnerRequest, res) => {
-    if (req.partner!.canal !== "orange_money") {
-      return apiError(res, 403, "canal_api_invalide", "Cette opération exige une clé API Orange Money dédiée.");
-    }
-    if (req.partner!.env === "test" && !orangeMoneySandboxDisponible()) {
-      return apiError(
-        res,
-        503,
-        "orange_money_sandbox_indisponible",
-        "Une clé API de test exige un bac à sable Orange Money configuré."
-      );
-    }
-    if (!orangeMoneyDisponible()) {
-      return apiError(res, 503, "orange_money_indisponible", "Orange Money n'est pas configuré sur cette application.");
-    }
+    if (refusPaiementOrange(req, res)) return;
     const s = await souscriptionApiDuPartenaire(req);
     if (!s || !CODES_PRODUITS_API_ORANGE.includes(s.produit.code as (typeof CODES_PRODUITS_API_ORANGE)[number])) {
       return apiError(res, 404, "souscription_inconnue", "Souscription Orange Money introuvable pour ce partenaire.");
@@ -1215,13 +1233,12 @@ partnerApiRouter.post(
     if (echeance.statut === "paye") return apiError(res, 409, "deja_payee", "Cette échéance est déjà payée.");
 
     res.locals.souscriptionId = s.id;
-    const base = (process.env.APP_PUBLIC_URL || "http://localhost:5173").replace(/\/+$/, "");
     try {
       const paymentUrl = await ouvrirPaiementOrangeMoney({
         cible: "echeance",
         cibleId: echeance.id,
         montant: echeance.montant,
-        retourUrl: `${base}/?paiement=orange_money`,
+        retourUrl: retourOrangeUrl(),
       });
       return apiOk(res, { souscriptionId: s.id, paymentUrl, montant: echeance.montant });
     } catch (error) {
@@ -1386,7 +1403,7 @@ async function souscriptionApiDuPartenaire(req: PartnerRequest) {
 /** Raison pour laquelle le contrat ne se renouvelle pas par l'API ; `null` s'il le peut. */
 function motifNonRenouvelable(s: SouscriptionRenouvelable): string | null {
   if (s.waveStatut !== "confirme" || !s.numeroPolice) return "Cette souscription n'est pas encore confirmée.";
-  // Produits Orange : Orange Money seulement, depuis l'espace client — jamais par l'API (Peya pay ou encaissement partenaire).
+  // Produits Orange : jamais par Peya pay ni par encaissement partenaire — voir la route renouvellement-orange-money.
   if (!produitAChoixDeFormule(s.produit.code) || estProduitOrange(s.produit.code)) return "Ce produit ne se renouvelle pas par l'API.";
   return null;
 }
@@ -1453,8 +1470,20 @@ partnerApiRouter.get(
     const s = await souscriptionApiDuPartenaire(req);
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
     res.locals.souscriptionId = s.id;
-    const motif = motifNonRenouvelable(s);
     const enCours = await renouvellementApiEnAttente(s.id);
+    if (req.partner!.canal === "orange_money") {
+      const produit = await prisma.produit.findUniqueOrThrow({ where: { id: s.produitId }, select: { code: true, libelle: true } });
+      return apiOk(res, {
+        souscriptionId: s.id,
+        produit: s.produit.code,
+        numeroPolice: s.numeroPolice,
+        dateFin: s.dateFin,
+        modesPaiement: ["orange_money"],
+        ...(await offreRenouvellementOrange({ ...s, produit })),
+        renouvellementEnCours: enCours ? vueRenouvellement(enCours) : null,
+      });
+    }
+    const motif = motifNonRenouvelable(s);
     apiOk(res, {
       souscriptionId: s.id,
       produit: s.produit.code,
@@ -1583,6 +1612,15 @@ partnerApiRouter.post(
   requireScope("souscriptions:write"),
   withIdempotency(),
   asyncHandler(async (req: PartnerRequest, res) => {
+    // Sinon la clé Orange pourrait déclarer elle-même un encaissement, donc renouveler sans Orange Money.
+    if (req.partner!.canal === "orange_money") {
+      return apiError(
+        res,
+        403,
+        "paiement_orange_requis",
+        "Cette clé est limitée au paiement Orange Money. Utilisez /renouvellement-orange-money."
+      );
+    }
     const data = confirmerRenouvellementSchema.parse(req.body ?? {});
     const s = await souscriptionApiDuPartenaire(req);
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
@@ -1670,6 +1708,141 @@ partnerApiRouter.post(
       dateFin: finalS.dateFin,
       numeroFacture: finalP.numeroFacture,
       documents: finalP.statut === "paye" ? liensDocuments(s.id, s.produit.code) : null,
+    });
+  })
+);
+
+// ─────────────────────────────────────────────────────────────────────
+// Renouvellement sur la clé Orange Money (2026-12-07)
+//
+//   POST /v1/renouvellement/contrats                         — { telephone } → contrats du client
+//   POST /v1/souscriptions/:id/renouvellement-orange-money   — { formule? } → lien de paiement
+//   GET  /v1/souscriptions/:id/renouvellement/:renouvellementId — suivi du paiement
+//
+// Le téléphone passe dans le corps (POST) et jamais dans l'adresse, pour ne pas rester dans les journaux.
+// ─────────────────────────────────────────────────────────────────────
+const contratsDuTelephoneSchema = z.object({
+  telephone: z
+    .string()
+    .trim()
+    .max(30)
+    .refine((t) => normaliserTelephone(t).length >= 8, "Numéro de téléphone invalide"),
+});
+
+partnerApiRouter.post(
+  "/v1/renouvellement/contrats",
+  requireScope("souscriptions:read"),
+  asyncHandler(async (req: PartnerRequest, res) => {
+    if (refusSiPasCleOrange(req, res)) return;
+    const parsed = contratsDuTelephoneSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return apiError(res, 400, "telephone_invalide", "Indiquez le numéro de téléphone du client (champ « telephone »).");
+    apiOk(res, { contrats: await contratsOrangeDuTelephone(req.partner!.partenaireId, parsed.data.telephone) });
+  })
+);
+
+const renouvellementOrangeSchema = z.object({
+  /** Durée choisie (Incendie) ; absente = reconduction à l'identique. */
+  formule: z.string().trim().min(1).max(40).optional(),
+});
+
+partnerApiRouter.post(
+  "/v1/souscriptions/:id/renouvellement-orange-money",
+  requireScope("souscriptions:write"),
+  withIdempotency(),
+  asyncHandler(async (req: PartnerRequest, res) => {
+    if (refusPaiementOrange(req, res)) return;
+    const data = renouvellementOrangeSchema.parse(req.body ?? {});
+    const s = await souscriptionApiDuPartenaire(req);
+    if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription Orange Money introuvable pour ce partenaire.");
+    res.locals.souscriptionId = s.id;
+    const produit = await prisma.produit.findUniqueOrThrow({ where: { id: s.produitId }, select: { code: true, libelle: true } });
+    const offre = await offreRenouvellementOrange({ ...s, produit });
+    if (!offre.renouvelable) return apiError(res, 409, "non_renouvelable", offre.motif!);
+
+    const choix = data.formule ? offre.formules.find((f) => f.formule === data.formule) : undefined;
+    if (data.formule && !choix) {
+      return apiError(
+        res,
+        400,
+        "formule_inconnue",
+        offre.formules.length
+          ? `Formules de ce contrat : ${offre.formules.map((f) => `« ${f.formule} »`).join(", ")}.`
+          : "Ce contrat n'a qu'une formule : n'envoyez pas le champ « formule »."
+      );
+    }
+    const montant = choix?.montant ?? offre.montant!;
+
+    // Une nouvelle échéance à chaque demande, sans supprimer les précédentes : le client peut encore
+    // payer une page Orange déjà ouverte, et ce paiement doit alors trouver son échéance.
+    const dernier = await prisma.paiement.findFirst({ where: { souscriptionId: s.id }, orderBy: { numeroEcheance: "desc" } });
+    const p = await prisma.paiement.create({
+      data: {
+        souscriptionId: s.id,
+        numeroEcheance: (dernier?.numeroEcheance ?? 0) + 1,
+        montant,
+        dateEcheance: new Date(),
+        estRenouvellement: true,
+        formuleRenouvellement: data.formule ?? null,
+        modePaiementApi: "orange_money",
+        commissionApi: 0,
+        montantAReverser: 0,
+      },
+    });
+
+    try {
+      const paymentUrl = await ouvrirPaiementOrangeMoney({
+        cible: "echeance",
+        cibleId: p.id,
+        montant,
+        retourUrl: retourOrangeUrl(),
+      });
+      return apiOk(res, {
+        renouvellementId: p.id,
+        souscriptionId: s.id,
+        numeroPolice: s.numeroPolice,
+        formule: data.formule ?? null,
+        duree: choix?.duree ?? offre.dureeAjoutee,
+        montant,
+        statut: "en_attente",
+        paymentUrl,
+        statutUrl: `/api/partner/v1/souscriptions/${s.id}/renouvellement/${p.id}`,
+      }, undefined, 201);
+    } catch (error) {
+      if (!(error instanceof ErreurOrangeMoney)) throw error;
+      // Aucune page de paiement n'a été ouverte : l'échéance ne sera jamais payée.
+      await prisma.paiement.delete({ where: { id: p.id } });
+      return apiError(res, 502, "orange_money_erreur", error.message);
+    }
+  })
+);
+
+partnerApiRouter.get(
+  "/v1/souscriptions/:id/renouvellement/:renouvellementId",
+  requireScope("souscriptions:read"),
+  asyncHandler(async (req: PartnerRequest, res) => {
+    if (refusSiPasCleOrange(req, res)) return;
+    const s = await souscriptionApiDuPartenaire(req);
+    if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription introuvable pour ce partenaire.");
+    res.locals.souscriptionId = s.id;
+    const recherche = {
+      where: { id: req.params.renouvellementId, souscriptionId: s.id, estRenouvellement: true, modePaiementApi: "orange_money" },
+    };
+    let p = await prisma.paiement.findFirst(recherche);
+    if (!p) return apiError(res, 404, "renouvellement_inconnu", "Renouvellement introuvable pour cette souscription.");
+    if (p.statut !== "paye") {
+      // Filet si la notification d'Orange n'est pas arrivée.
+      await synchroniserOrangeMoneyPour("echeance", p.id);
+      p = (await prisma.paiement.findFirst(recherche)) ?? p;
+    }
+    const apres = await prisma.souscription.findUniqueOrThrow({ where: { id: s.id }, select: { numeroPolice: true, dateFin: true } });
+    apiOk(res, {
+      ...vueRenouvellement(p),
+      souscriptionId: s.id,
+      statut: p.statut === "paye" ? "renouvelee" : "en_attente",
+      numeroPolice: apres.numeroPolice,
+      dateFin: apres.dateFin,
+      numeroFacture: p.numeroFacture,
+      documents: p.statut === "paye" ? liensDocuments(s.id, s.produit.code) : null,
     });
   })
 );

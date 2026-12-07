@@ -270,10 +270,13 @@ function chiffres(html: string): string {
   );
 }
 
-/** Personne à prévenir saisie à la souscription (libellés du 2026-12-04, à la place de « bénéficiaire »). */
-function lignesUrgence(b: Beneficiaire, colonnes: 2 | 4): string {
-  const nom = `<td class="k">Nom &amp; Prénoms de la personne en cas d'urgence</td><td>${val(b?.nom)}</td>`;
-  const numero = `<td class="k">Numéro de la personne en cas d'urgence</td><td>${val(b?.telephone)}</td>`;
+/**
+ * Personne saisie à la souscription : « bénéficiaire en cas de décès » pour les Accidents (2026-12-07),
+ * « personne en cas d'urgence » pour le Voyage, dont le capital va aux ayants droit.
+ */
+function lignesPersonne(b: Beneficiaire, qui: "du bénéficiaire en cas de décès" | "de la personne en cas d'urgence", colonnes: 2 | 4): string {
+  const nom = `<td class="k">Nom &amp; Prénoms ${qui}</td><td>${val(b?.nom)}</td>`;
+  const numero = `<td class="k">Numéro ${qui}</td><td>${val(b?.telephone)}</td>`;
   return colonnes === 4 ? `<tr>${nom}${numero}</tr>` : `<tr>${nom}</tr><tr>${numero}</tr>`;
 }
 
@@ -309,7 +312,7 @@ async function renderContratAccidentOrange(c: ContratAccidentOrange): Promise<st
     <tr><td class="k">Adresse</td><td colspan="3">${val(c.adresse)}</td></tr>`
         : ""
     }
-    ${lignesUrgence(c.beneficiaire, 4)}
+    ${lignesPersonne(c.beneficiaire, "du bénéficiaire en cas de décès", 4)}
   </table>
 
   <h2>Garanties</h2>
@@ -461,7 +464,7 @@ async function renderContratVoyageOrange(c: ContratVoyageOrange): Promise<string
   </div>
   <h2>Personne en cas d'urgence</h2>
   <table>
-    ${lignesUrgence(c.beneficiaire, 2)}
+    ${lignesPersonne(c.beneficiaire, "de la personne en cas d'urgence", 2)}
   </table>
 
   <div class="cg">

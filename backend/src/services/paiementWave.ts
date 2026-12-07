@@ -91,7 +91,7 @@ function dureeFormuleMois(produitCode: string, donneesSpecifiques: unknown): num
  * renouvellements) : la facture du paiement est émise ici, juste après — voir
  * confirmerEcheance plus bas.
  */
-async function activerOuProlonger(p: Paiement): Promise<void> {
+async function activerOuProlonger(p: Paiement): Promise<void | false> {
   if (p.statut === "paye") return;
 
   // Assurances Santé : la demande doit avoir été validée par un admin avant
@@ -106,10 +106,13 @@ async function activerOuProlonger(p: Paiement): Promise<void> {
     throw new Error(`Paiement ${p.id} refusé : demande non validée (${soumise?.validationStatut}).`);
   }
 
-  await prisma.paiement.update({
-    where: { id: p.id },
+  // Réservation atomique : la notification Orange et une consultation du statut peuvent confirmer le
+  // même paiement en même temps ; une seule doit prolonger le contrat.
+  const reservation = await prisma.paiement.updateMany({
+    where: { id: p.id, statut: { not: "paye" } },
     data: { statut: "paye", datePaiement: new Date() },
   });
+  if (reservation.count === 0) return false;
 
   if (p.estRenouvellement) {
     const inclureProduit = { produit: { select: { code: true } } };
@@ -267,7 +270,8 @@ async function activerOuProlonger(p: Paiement): Promise<void> {
  * démarrage (seed.ts).
  */
 export async function confirmerEcheance(p: Paiement): Promise<void> {
-  await activerOuProlonger(p);
+  // `false` : une autre confirmation du même paiement est en cours, c'est elle qui émettra la facture.
+  if ((await activerOuProlonger(p)) === false) return;
   await emettreFacture(p.id).catch((err) => console.error("[facture] émission différée pour", p.id, err));
 }
 

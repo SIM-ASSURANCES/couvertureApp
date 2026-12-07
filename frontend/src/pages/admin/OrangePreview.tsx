@@ -148,6 +148,86 @@ function ChampChoix({
   );
 }
 
+/**
+ * Parcours de renouvellement de la clé Orange : un seul champ (le téléphone), la liste des contrats,
+ * le choix de la durée quand il y en a plusieurs. Les contrats montrés sont des exemples.
+ */
+function ApercuRenouvellement({ formulesIncendie }: { formulesIncendie: FormuleProduitOrange[] }) {
+  const [telephone, setTelephone] = useState("");
+  const [recherche, setRecherche] = useState(false);
+  const [contrat, setContrat] = useState("");
+  const [formule, setFormule] = useState("");
+  const durees = formulesIncendie.filter((f) => f.capitalGaranti === 500_000).sort((a, b) => a.prime - b.prime);
+  const choisie = durees.find((f) => f.id === formule) ?? durees[0];
+  const contrats = [
+    { id: "incendie", nom: "Forfait Incendie Habitation", detail: "Police POL-INC-EXEMPLE · capital 500 000 FCFA" },
+    { id: "accidents", nom: "Accidents Frais Médicaux", detail: "Police POL-ORA-EXEMPLE · 2 mois — 1 000 FCFA" },
+  ];
+  const montant = contrat === "accidents" ? 1000 : choisie?.prime;
+
+  return (
+    <div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setRecherche(true);
+          setContrat("");
+        }}
+      >
+        <ChampTexte
+          label="Numéro de téléphone"
+          type="tel"
+          value={telephone}
+          onChange={(valeur) => {
+            setTelephone(valeur);
+            setRecherche(false);
+          }}
+          required
+        />
+        <button type="submit" className="btn btn-primary">Voir mes contrats</button>
+      </form>
+
+      {recherche && (
+        <section style={{ marginTop: 20 }} aria-live="polite">
+          <p className="muted" style={{ fontSize: 12 }}>Exemple d’affichage : aucun contrat réel n’est recherché.</p>
+          <div className="orange-preview-liste">
+            {contrats.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="orange-preview-produit"
+                aria-pressed={contrat === c.id}
+                style={contrat === c.id ? { borderColor: "var(--sim-primary, #004b9c)", borderWidth: 2 } : undefined}
+                onClick={() => setContrat(c.id)}
+              >
+                <span>
+                  <span className="orange-preview-nom">{c.nom}</span>
+                  <span className="orange-preview-prix">{c.detail}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          {contrat === "incendie" && (
+            <div style={{ marginTop: 12 }}>
+              <ChampChoix
+                label="Durée à ajouter"
+                value={choisie?.id ?? ""}
+                onChange={setFormule}
+                options={durees.map((f) => ({ value: f.id, label: `${f.dureeContrat} — ${f.prime.toLocaleString("fr-FR")} FCFA` }))}
+              />
+            </div>
+          )}
+          {contrat && montant !== undefined && (
+            <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled>
+              Payer {fcfa(montant)} par Orange Money
+            </button>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
 export default function OrangePreview() {
   const { user } = useAuth();
   const globalSuperAdmin = user?.role === "SUPER_ADMIN";
@@ -163,6 +243,7 @@ export default function OrangePreview() {
   const [selectedCode, setSelectedCode] = useState(PRODUITS[0].code);
   // false = liste des produits (comme le choix de produit public) ; true = formulaire du produit.
   const [ouvert, setOuvert] = useState(false);
+  const [renouvellement, setRenouvellement] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const [prospect, setProspect] = useState<Prospect>({
@@ -292,11 +373,22 @@ export default function OrangePreview() {
       <div className="orange-preview-cadre">
         <div className="orange-preview-entete">
           <img src="/logo_sim.webp" alt="SIM Assurances" />
-          <div className="orange-preview-titre">{ouvert ? produit.nom : "Assurances Orange Money"}</div>
+          <div className="orange-preview-titre">
+            {renouvellement ? "Renouveler mon contrat" : ouvert ? produit.nom : "Assurances Orange Money"}
+          </div>
           <div className="orange-preview-via">via SIM Assurances</div>
         </div>
         <div className="orange-preview-corps">
-          {!ouvert ? (
+          {renouvellement ? (
+            <>
+              <button type="button" className="orange-preview-retour" onClick={() => setRenouvellement(false)}>
+                ← Retour au choix du produit
+              </button>
+              <ApercuRenouvellement
+                formulesIncendie={catalogueOrange?.produits.find((p) => p.code === "orange_incendie_habitation")?.formules ?? []}
+              />
+            </>
+          ) : !ouvert ? (
             <>
               <div className="orange-preview-invite">Choisissez votre produit</div>
               <div className="orange-preview-aide">
@@ -333,6 +425,14 @@ export default function OrangePreview() {
                   })}
                 </div>
               )}
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ marginTop: 16, width: "100%", justifyContent: "center" }}
+                onClick={() => setRenouvellement(true)}
+              >
+                Renouveler mon contrat
+              </button>
             </>
           ) : (
             <div>
@@ -492,8 +592,8 @@ export default function OrangePreview() {
                   <ChampTexte label="Ville" value={accidents.ville} onChange={(ville) => setAccidents((ancien) => ({ ...ancien, ville }))} required maxLength={120} />
                   <ChampTexte label="Commune" value={accidents.commune} onChange={(commune) => setAccidents((ancien) => ({ ...ancien, commune }))} required maxLength={120} />
                   <ChampTexte label="Adresse" value={accidents.adresse} onChange={(adresse) => setAccidents((ancien) => ({ ...ancien, adresse }))} required maxLength={200} />
-                  <ChampTexte label="Nom & Prénoms de la personne en cas d’urgence" value={accidents.beneficiaireNom} onChange={(beneficiaireNom) => setAccidents((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
-                  <ChampTexte label="Numéro de la personne en cas d’urgence" type="tel" value={accidents.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setAccidents((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
+                  <ChampTexte label="Nom & Prénoms du bénéficiaire en cas de décès" value={accidents.beneficiaireNom} onChange={(beneficiaireNom) => setAccidents((ancien) => ({ ...ancien, beneficiaireNom }))} required minLength={2} maxLength={120} />
+                  <ChampTexte label="Numéro du bénéficiaire en cas de décès" type="tel" value={accidents.beneficiaireTelephone} onChange={(beneficiaireTelephone) => setAccidents((ancien) => ({ ...ancien, beneficiaireTelephone }))} required minLength={10} maxLength={10} />
                 </div>
               </section>
               <section style={{ marginTop: 20 }}>
