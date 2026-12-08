@@ -46,10 +46,15 @@
   font-weight: 800;
 }
 
-/* Condition que le client doit cocher (Incendie) : en rouge. */
+/* Conditions d'assurance (Incendie : mention sous la garantie, case à cocher) : en rouge. */
 .orange-preview-obligatoire {
   color: var(--danger, #dc2626);
   font-weight: 600;
+}
+
+/* Les chiffres d'un texte en rouge restent rouges, pas bleus. */
+.orange-preview-obligatoire .orange-preview-chiffre {
+  color: inherit;
 }
 
 @media (max-width: 520px) {

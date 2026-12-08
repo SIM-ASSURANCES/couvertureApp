@@ -537,7 +537,7 @@ export default function OrangePreview() {
               </p>
             )}
             {catalogueProduit?.mentionGaranties && (
-              <p style={{ margin: "10px 0 0", paddingTop: 8, borderTop: "1px solid var(--border)", fontSize: 13, fontWeight: 600 }}>
+              <p className="orange-preview-obligatoire" style={{ margin: "10px 0 0", paddingTop: 8, borderTop: "1px solid var(--border)", fontSize: 13 }}>
                 <Chiffres texte={catalogueProduit.mentionGaranties} />
               </p>
             )}

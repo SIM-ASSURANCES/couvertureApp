@@ -69,6 +69,11 @@ function coefficientPrevention(gardien: boolean, extincteur: boolean): number {
   return 1;
 }
 
+/** Capital couvert au titre du Vol contenu (premier risque) : 15 % du contenu, 2 M FCFA au plus. */
+export function premierRisqueVolContenu(contenu: number): number {
+  return Math.min(contenu * 0.15, 2_000_000);
+}
+
 /**
  * Règles de plafond de capital :
  * - par défaut (IMF) : au-delà de la limite applicable (plafond « marché » de
@@ -110,7 +115,7 @@ export function calculerSecurpro(
   let volSouscrit = false;
   if (input.volContenu) {
     volSouscrit = true;
-    const premierRisque = Math.min(input.contenu * 0.15, 2_000_000);
+    const premierRisque = premierRisqueVolContenu(input.contenu);
     primeVol += premierRisque * 0.01 * (input.majorationVolContenu ? 1.2 : 1);
   }
   if (input.volCaisseCapital) {

@@ -19,6 +19,8 @@ import { estProduitOrange } from "./partnerOrangeProducts.js";
 import type { Prisma, Produit, TarifProduit } from "@prisma/client";
 import { prisma } from "../db.js";
 import { detailDePrime } from "./facture.js";
+import { mapperSouscriptionGenerique } from "./contratGenerique.js";
+import { COLONNES_GARANTIES, garantiesDeLaPolice, type ColonneGarantie, type MontantsGaranties } from "./garantiesExport.js";
 import { numeroPoliceIncendieSynthetique } from "./notify.js";
 import { PRODUITS_COMMISSION_DYNAMIQUE } from "./commission.js";
 import { SOUS_BRANCHES_ASSURANCES, produitsDeGestion, sousBrancheDeGestion, type SousBrancheAssurance } from "./sousBranches.js";
@@ -36,9 +38,10 @@ export const COLONNES_SIM = [
   "Catégorie",
   "Produit",
   "N° police",
-  // « SMP » dans les modèles fournis, renommée « FMP » à la demande de
-  // l'utilisateur (2026-12-08). La valeur reste le capital garanti.
-  "FMP",
+  "N° police Novelia",
+  // Une colonne par garantie (2026-12-08), à la place de l'unique colonne
+  // « SMP » des modèles — voir services/garantiesExport.ts.
+  ...COLONNES_GARANTIES,
   "Statut",
   "Type d'émission",
   "Date d'émission",
@@ -155,6 +158,11 @@ export function decomposerTarif(
   return { ht, accessoires, taxes };
 }
 
+/** Toutes les colonnes de garanties : le montant s'il existe, « NA » sinon (jamais 0). */
+function colonnesGaranties(montants: MontantsGaranties): Record<ColonneGarantie, string | number> {
+  return Object.fromEntries(COLONNES_GARANTIES.map((c) => [c, montants[c] || NA])) as Record<ColonneGarantie, string | number>;
+}
+
 // ── Statut ─────────────────────────────────────────────────────────────
 //
 // La note du modèle (« Statut — à quoi cela correspond-il ? ») laissait la
@@ -228,6 +236,7 @@ type SouscriptionGenerique = Prisma.SouscriptionGetPayload<{
     partenaire: { select: { nomCommerce: true; nomResponsable: true; localisation: true; tauxCommission: true } };
     agentDistribution: { select: { nom: true } };
     client: { select: { identifiant: true } };
+    carte: { select: { numeroPoliceNovelia: true } };
     paiements: { select: { numeroEcheance: true; estRenouvellement: true; statut: true; montant: true; datePaiement: true; dateEcheance: true; periodeDebut: true; periodeFin: true; waveTransactionId: true } };
   };
 }>;
@@ -316,8 +325,8 @@ async function ligneGenerique(s: SouscriptionGenerique, ref: References): Promis
     "Catégorie": ASSURANCE_LIBELLE[sousBrancheDeGestion(s.produit) ?? ""] ?? NA,
     "Produit": texteOuNA(s.produit.libelle),
     "N° police": texteOuNA(s.numeroPolice),
-    // Pas de capital en Santé (garantie = taux de prise en charge) : NA.
-    "FMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
+    "N° police Novelia": texteOuNA(s.carte?.numeroPoliceNovelia),
+    ...colonnesGaranties(garantiesDeLaPolice(await mapperSouscriptionGenerique(s, ref.tarifs), s.donneesSpecifiques)),
     "Statut": statut,
     "Type d'émission": renouvelee ? "Renouvellement" : "Nouvelle affaire",
     "Date d'émission": jourISO(dateEmission),
@@ -438,7 +447,9 @@ function ligneAccident(
     "Catégorie": ASSURANCE_LIBELLE.ASSURANCES_ACCIDENTS,
     "Produit": "Accidents (historique)",
     "N° police": texteOuNA(s.numeroPolice),
-    "FMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
+    "N° police Novelia": NA, // Pas de carte NOVELIA sur ce modèle historique.
+    // Comme son contrat : le capital garanti est le plafond de frais médicaux.
+    ...colonnesGaranties({ "FMP": s.capitalGaranti }),
     "Statut": confirmee
       ? statutEnCours(s.dateFin, ref.maintenant)
       : s.waveStatut === "echoue"
@@ -493,7 +504,8 @@ function ligneIncendie(
     "Catégorie": ASSURANCE_LIBELLE.ASSURANCES_DOMMAGES,
     "Produit": "Incendie Habitation en Inclusion",
     "N° police": numeroPoliceIncendieSynthetique(s.id, debut),
-    "FMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
+    "N° police Novelia": NA,
+    ...colonnesGaranties({ "Incendie": s.capitalGaranti }),
     "Statut": s.statut === "expire" ? "Expiré" : complet ? statutEnCours(fin, ref.maintenant) : "En cours de souscription",
     "Type d'émission": complet && nb > 1 ? "Renouvellement" : "Nouvelle affaire",
     "Date d'émission": jourISO(dateEmission),
@@ -581,6 +593,7 @@ export async function construireExportSim(
           partenaire: { select: { nomCommerce: true, nomResponsable: true, localisation: true, tauxCommission: true } },
           agentDistribution: { select: { nom: true } },
           client: { select: { identifiant: true } },
+          carte: { select: { numeroPoliceNovelia: true } },
           paiements: { select: { numeroEcheance: true, estRenouvellement: true, statut: true, montant: true, datePaiement: true, dateEcheance: true, periodeDebut: true, periodeFin: true, waveTransactionId: true } },
         },
         orderBy: { id: "asc" },

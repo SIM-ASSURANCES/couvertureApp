@@ -265,7 +265,7 @@ const STYLE_TABLEAUX = `<style>td.k{text-align:left;}.quatre td{text-align:left;
  */
 function chiffres(html: string): string {
   return html.replace(
-    /(&#?\w+;)|\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ans?\b|ampères|heures))?/g,
+    /(&#?\w+;)|\d(?:[\d\s.,]*\d)?(?:\s*(?:FCFA\/kg|FCFA|kg|mois|ans?\b|[Aa]mpères|heures))?/g,
     (trouve, entite) => (entite ? trouve : `<b class="chiffre">${trouve}</b>`)
   );
 }

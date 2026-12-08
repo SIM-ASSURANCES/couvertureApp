@@ -115,7 +115,8 @@ export const DECOMPOSITION_PRIMES_ORANGE: Record<string, Record<number, Decompos
 };
 
 /** Incendie : condition affichée sous la garantie (aperçu, API et contrat). */
-export const MENTION_AMPERAGE_INCENDIE = "Produit destiné aux foyers ayant au maximum 10 ampères.";
+export const MENTION_AMPERAGE_INCENDIE =
+  "Ce produit est destiné aux maisons exclusivement servant d'habitation, ainsi qu'à leurs contenus et effets personnels bénéficiant un abonnement CIE de 10 Ampères maximum.";
 
 /** Textes à montrer au client pour un produit Orange (2026-12-03). */
 export function textesProduitOrange(code: string): { accroche?: string; mentionGaranties?: string } {

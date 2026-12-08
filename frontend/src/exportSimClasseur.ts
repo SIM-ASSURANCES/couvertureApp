@@ -23,12 +23,42 @@ function serieExcel(valeur: unknown): number | null {
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86_400_000 + JOURS_1900_A_1970;
 }
 
-/** Largeurs des 26 colonnes, relevées dans le modèle (« model.xlsx », 2026-12-08). */
-const LARGEURS_MODELE = [
-  20.83203125, 26.83203125, 34.83203125, 18.83203125, 29.83203125, 34.83203125, 22.83203125, 42.83203125, 25.83203125,
-  12.83203125, 12.83203125, 18.83203125, 17.83203125, 23.83203125, 14.83203125, 17.83203125, 12.83203125, 13.83203125,
-  12.83203125, 12.83203125, 12.83203125, 23.83203125, 16.83203125, 18.83203125, 18.83203125, 31.83203125,
-];
+/**
+ * Largeurs relevées dans le modèle (« model.xlsx », 2026-12-08), par nom de
+ * colonne : une colonne ajoutée ne décale pas les suivantes.
+ */
+const LARGEURS_MODELE: Record<string, number> = {
+  "Identifiant client": 20.83203125,
+  "Nom Assuré": 26.83203125,
+  "Prénom Assuré": 34.83203125,
+  "Téléphone Assuré": 18.83203125,
+  "Partenaire": 29.83203125,
+  "Agent souscripteur": 34.83203125,
+  "Catégorie": 22.83203125,
+  "Produit": 42.83203125,
+  "N° police": 25.83203125,
+  "N° police Novelia": 25.83203125,
+  "Statut": 12.83203125,
+  "Type d'émission": 18.83203125,
+  "Date d'émission": 17.83203125,
+  "Période de couverture": 23.83203125,
+  "Date d'effet": 14.83203125,
+  "Date d'échéance": 17.83203125,
+  "Prime ht": 12.83203125,
+  "Accessoires": 13.83203125,
+  "Taxes": 12.83203125,
+  "Prime ttc": 12.83203125,
+  "Règlement": 12.83203125,
+  "Restant dû (Arriérés)": 23.83203125,
+  "Commission due": 16.83203125,
+  "Commission payée": 18.83203125,
+  "Année d'émission": 18.83203125,
+  "Référence Wave": 31.83203125,
+  "Bagages": 31.83203125,
+};
+
+/** Colonnes absentes du modèle (les garanties) : assez larges pour leur titre. */
+const largeur = (nom: string) => LARGEURS_MODELE[nom] ?? Math.max(14.83203125, nom.length + 3);
 
 /** Format de date intégré n° 14 : Excel l'affiche selon la langue du poste (jj/mm/aaaa en français). */
 const FORMAT_DATE = "m/d/yy";
@@ -46,7 +76,7 @@ export function construireClasseurSim(XLSX: typeof import("xlsx"), { colonnes, c
       feuille[XLSX.utils.encode_cell({ r: i + 1, c: col })] = { t: "n", v: serie, z: FORMAT_DATE };
     });
   });
-  feuille["!cols"] = colonnes.map((_, i) => ({ width: LARGEURS_MODELE[i] }));
+  feuille["!cols"] = colonnes.map((nom) => ({ width: largeur(nom) }));
 
   const classeur = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(classeur, feuille, "SIM ASSURANCES");

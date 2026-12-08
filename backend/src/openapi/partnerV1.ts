@@ -52,7 +52,7 @@ const formuleCatalogue = {
 const affichageOrange = {
   delaiCarenceHeures: { type: "integer", description: "Clé Orange Money : heures entre le paiement et la prise d'effet. 24 pour Accidents et Incendie, 0 pour Voyage (effet à la date de départ)." },
   accroche: { type: "string", description: "Clé Orange Money : message à afficher juste après les garanties." },
-  mentionGaranties: { type: "string", description: "Clé Orange Money : condition à afficher sous les garanties (Incendie : 10 ampères maximum)." },
+  mentionGaranties: { type: "string", description: "Clé Orange Money : condition à afficher sous les garanties, en rouge (Incendie : maison d'habitation, abonnement CIE de 10 ampères maximum)." },
   confirmationConstruction: { type: "string", description: "orange_incendie_habitation : libellé de la case à cocher obligatoire (formulaire.confirmeConstructionAssurable)." },
   dureeParProfession: {
     type: "object",
