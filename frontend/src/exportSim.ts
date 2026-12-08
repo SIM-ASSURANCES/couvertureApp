@@ -22,13 +22,15 @@ export interface FiltresExportSim {
   q?: string;
   from?: string;
   to?: string;
+  /** « emissions » : une ligne par émission (affaire nouvelle, puis chaque renouvellement). Par police sinon. */
+  lignes?: "emissions";
 }
 
 /** Interroge le serveur avec les filtres de la page, puis télécharge le fichier. Renvoie le nombre de lignes exportées. */
 export async function exporterFormatSim(filtres: FiltresExportSim, nomFichier: string): Promise<number> {
   const params = new URLSearchParams();
   if (filtres.modeles?.length) params.set("modeles", filtres.modeles.join(","));
-  for (const cle of ["sousBranche", "produit", "partenaireId", "statut", "statutIncendie", "q", "from", "to"] as const) {
+  for (const cle of ["sousBranche", "produit", "partenaireId", "statut", "statutIncendie", "q", "from", "to", "lignes"] as const) {
     const v = filtres[cle];
     if (v) params.set(cle, v);
   }

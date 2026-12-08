@@ -156,9 +156,10 @@ export default function Contrats() {
   // Format SIM Assurances (25 colonnes du modèle fourni, « NA » si la donnée
   // n'existe pas) : mêmes filtres que la liste affichée — produit, recherche,
   // fenêtre de date d'effet. Voir services/exportFormatSim.ts côté serveur.
+  // Une ligne par émission : l'affaire nouvelle puis chaque renouvellement.
   async function exportXlsx() {
     try {
-      await exporterFormatSim({ produit: type, q, from, to }, `${nomFichierExport()}.xlsx`);
+      await exporterFormatSim({ produit: type, q, from, to, lignes: "emissions" }, `${nomFichierExport()}.xlsx`);
     } catch (err) {
       alert((err as Error).message);
     }

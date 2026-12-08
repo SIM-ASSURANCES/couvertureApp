@@ -3,9 +3,14 @@
 // CODE.xlsx), suivies d'une 26e « Référence Wave » (2026-10-20), pour la liste
 // des clients et la liste des contrats.
 //
-// Une ligne par police (état courant), tous modèles confondus : générique
-// (dont les Assurances Santé), Incendie et Accident historiques. Toute donnée
-// qui n'existe pas est écrite « NA », jamais laissée vide ni inventée.
+// Deux découpages, tous modèles confondus : générique (dont les Assurances
+// Santé), Incendie et Accident historiques.
+// - listes de clients : une ligne par police (état courant) ;
+// - page Contrats (modèle « model.xlsx » du 2026-12-08, `parEmission`) : une
+//   ligne par émission — l'affaire nouvelle puis chaque renouvellement, avec
+//   ses propres dates et montants. Les modèles historiques n'ont pas
+//   d'historique de paiements : ils restent à une ligne.
+// Toute donnée qui n'existe pas est écrite « NA », jamais laissée vide ni inventée.
 //
 // Lecture seule : rien n'est créé ni modifié (pas même un identifiant client
 // manquant).
@@ -78,6 +83,8 @@ export interface FiltresExportSim {
   /** Fenêtre sur la date d'effet (date de création pour Incendie, comme la page Contrats). */
   from?: Date;
   to?: Date;
+  /** Une ligne par émission (page Contrats) au lieu d'une ligne par police. */
+  parEmission?: boolean;
 }
 
 const ASSURANCE_LIBELLE: Record<string, string> = {
@@ -221,7 +228,7 @@ type SouscriptionGenerique = Prisma.SouscriptionGetPayload<{
     partenaire: { select: { nomCommerce: true; nomResponsable: true; localisation: true; tauxCommission: true } };
     agentDistribution: { select: { nom: true } };
     client: { select: { identifiant: true } };
-    paiements: { select: { statut: true; montant: true; datePaiement: true; dateEcheance: true; periodeDebut: true; periodeFin: true; waveTransactionId: true } };
+    paiements: { select: { numeroEcheance: true; estRenouvellement: true; statut: true; montant: true; datePaiement: true; dateEcheance: true; periodeDebut: true; periodeFin: true; waveTransactionId: true } };
   };
 }>;
 
@@ -231,9 +238,14 @@ type SouscriptionGenerique = Prisma.SouscriptionGetPayload<{
  * services/commission.ts, appliquée police par police. « NA » tant que rien
  * n'est encaissé : aucune commission n'est due.
  */
-function commissionGenerique(s: SouscriptionGenerique, ref: References): number | string {
+function commissionGenerique(
+  s: SouscriptionGenerique,
+  ref: References,
+  // Par défaut toute la police ; une seule émission : son montant et n = 1.
+  montant: number = s.montantPrime,
+  n: number = s.nombrePaiements ?? 1
+): number | string {
   if (s.waveStatut !== "confirme") return NA;
-  const n = s.nombrePaiements ?? 1;
   const code = s.produit.code;
   // Taux propre au partenaire (Partenaire.tauxCommission) ; null = taux par défaut d'office.
   const tauxPartenaire = s.partenaire.tauxCommission;
@@ -251,7 +263,7 @@ function commissionGenerique(s: SouscriptionGenerique, ref: References): number 
   // (le barème annuel n'a aucune ligne à ce montant) ; annuel : `resultat` absent.
   const primeNetteMensuelle =
     code === "securhome" ? (s.resultat as { primeNetteHT?: number } | null)?.primeNetteHT : undefined;
-  const base = primeNetteMensuelle ?? ref.tarifParPrime.get(`${s.produitId}:${s.montantPrime}`)?.primeHT ?? s.montantPrime;
+  const base = primeNetteMensuelle ?? ref.tarifParPrime.get(`${s.produitId}:${montant}`)?.primeHT ?? montant;
   if (estProduitOrange(code)) return 0; // Produits Orange : aucune commission.
   return Math.round(base * (tauxPartenaire ?? s.produit.tauxCommission ?? TAUX_COMMISSION_DEFAUT) * n);
 }
@@ -328,6 +340,73 @@ async function ligneGenerique(s: SouscriptionGenerique, ref: References): Promis
     "Référence Wave": confirmee ? texteOuNA(s.waveTransactionId ?? dernierPaye?.waveTransactionId) : NA,
   };
   return { ligne, tri: s.createdAt.getTime() };
+}
+
+// ── Une ligne par émission (page Contrats) ─────────────────────────────
+
+type PaiementExport = SouscriptionGenerique["paiements"][number];
+
+/**
+ * Période couverte par le `i`-ème paiement réglé. Elle est figée sur le paiement
+ * depuis l'arrivée des factures ; pour les paiements plus anciens, on ne retient
+ * que ce que la police permet d'affirmer — `null` (donc « NA ») pour le reste.
+ */
+function periodeDuPaiement(
+  s: SouscriptionGenerique,
+  payes: PaiementExport[],
+  i: number
+): { debut: Date | null; fin: Date | null } {
+  const p = payes[i];
+  if (p.periodeDebut && p.periodeFin) return { debut: p.periodeDebut, fin: p.periodeFin };
+  if (payes.length === 1 && (s.nombrePaiements ?? 1) <= 1) return { debut: s.dateDebut, fin: s.dateFin };
+  const suivant = payes[i + 1];
+  if (i === 0 && !p.estRenouvellement) {
+    // La date d'effet ne bouge jamais. Un renouvellement payé AVANT l'échéance
+    // repart de celle-ci : son début est alors la fin exacte de la 1re période.
+    // Payé après, il repart du jour du paiement et ne dit rien de cette fin.
+    const avantEcheance =
+      suivant?.periodeDebut && suivant.datePaiement && suivant.periodeDebut.getTime() - suivant.datePaiement.getTime() > 60_000;
+    return { debut: s.dateDebut, fin: avantEcheance ? suivant.periodeDebut : null };
+  }
+  // La dernière émission court jusqu'à l'échéance actuelle de la police.
+  return { debut: p.periodeDebut, fin: p.periodeFin ?? (suivant ? null : s.dateFin) };
+}
+
+async function lignesParEmission(s: SouscriptionGenerique, ref: References): Promise<{ ligne: LigneSim; tri: number }[]> {
+  const police = await ligneGenerique(s, ref);
+  const payes = s.paiements
+    .filter((p) => p.statut === "paye")
+    .sort((a, b) => (a.datePaiement?.getTime() ?? 0) - (b.datePaiement?.getTime() ?? 0) || a.numeroEcheance - b.numeroEcheance);
+  // Rien d'encaissé (ou confirmation sans paiement enregistré) : la ligne de la police.
+  if (s.waveStatut !== "confirme" || payes.length === 0) return [police];
+
+  return Promise.all(
+    payes.map(async (p, i) => {
+      const renouvellement = p.estRenouvellement || i > 0;
+      const { debut, fin } = periodeDuPaiement(s, payes, i);
+      const dateEmission = p.datePaiement ?? s.createdAt;
+      const detail = await detailDePrime(s, p.montant, ref.tarifs);
+      const ligne: LigneSim = {
+        ...police.ligne,
+        "Type d'émission": renouvellement ? "Renouvellement" : "Nouvelle affaire",
+        "Date d'émission": jourISO(dateEmission),
+        "Période de couverture": periodeDeCouverture(joursEntre(debut, fin)),
+        "Date d'effet": jourISO(debut),
+        "Date d'échéance": jourISO(fin),
+        "Prime ht": detail ? detail.primeHT + (detail.optionDeces ?? 0) : NA,
+        "Accessoires": detail ? detail.accessoires : NA,
+        "Taxes": detail ? detail.taxes : NA,
+        "Prime ttc": p.montant,
+        "Règlement": p.montant,
+        // Les arriérés appartiennent à la police : une seule fois, sur sa dernière émission.
+        "Restant dû (Arriérés)": i === payes.length - 1 ? police.ligne["Restant dû (Arriérés)"] : 0,
+        "Commission due": commissionGenerique(s, ref, p.montant, 1),
+        "Année d'émission": dateEmission.getUTCFullYear(),
+        "Référence Wave": texteOuNA(p.waveTransactionId ?? (renouvellement ? null : s.waveTransactionId)),
+      };
+      return { ligne, tri: police.tri };
+    })
+  );
 }
 
 // ── Modèles historiques ────────────────────────────────────────────────
@@ -502,14 +581,17 @@ export async function construireExportSim(
           partenaire: { select: { nomCommerce: true, nomResponsable: true, localisation: true, tauxCommission: true } },
           agentDistribution: { select: { nom: true } },
           client: { select: { identifiant: true } },
-          paiements: { select: { statut: true, montant: true, datePaiement: true, dateEcheance: true, periodeDebut: true, periodeFin: true, waveTransactionId: true } },
+          paiements: { select: { numeroEcheance: true, estRenouvellement: true, statut: true, montant: true, datePaiement: true, dateEcheance: true, periodeDebut: true, periodeFin: true, waveTransactionId: true } },
         },
         orderBy: { id: "asc" },
         take: TAILLE_LOT,
         ...(curseur ? { skip: 1, cursor: { id: curseur } } : {}),
       });
       if (lot.length === 0) break;
-      for (const s of lot) resultats.push(await ligneGenerique(s, ref));
+      for (const s of lot) {
+        if (f.parEmission) resultats.push(...(await lignesParEmission(s, ref)));
+        else resultats.push(await ligneGenerique(s, ref));
+      }
       curseur = lot[lot.length - 1].id;
       if (lot.length < TAILLE_LOT) break;
     }
@@ -573,5 +655,6 @@ export function lireFiltresExportSim(query: Record<string, unknown>): FiltresExp
     q: texte(query.q),
     from: date(texte(query.from), false),
     to: date(texte(query.to), true),
+    parEmission: texte(query.lignes) === "emissions",
   };
 }
