@@ -36,9 +36,9 @@ export const COLONNES_SIM = [
   "Catégorie",
   "Produit",
   "N° police",
-  // Le modèle porte « SMP (au lieu de Garanties) » : la parenthèse est une
-  // consigne de rédaction (« écrire SMP et non Garanties »), pas le nom.
-  "SMP",
+  // « SMP » dans les modèles fournis, renommée « FMP » à la demande de
+  // l'utilisateur (2026-12-08). La valeur reste le capital garanti.
+  "FMP",
   "Statut",
   "Type d'émission",
   "Date d'émission",
@@ -317,7 +317,7 @@ async function ligneGenerique(s: SouscriptionGenerique, ref: References): Promis
     "Produit": texteOuNA(s.produit.libelle),
     "N° police": texteOuNA(s.numeroPolice),
     // Pas de capital en Santé (garantie = taux de prise en charge) : NA.
-    "SMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
+    "FMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
     "Statut": statut,
     "Type d'émission": renouvelee ? "Renouvellement" : "Nouvelle affaire",
     "Date d'émission": jourISO(dateEmission),
@@ -438,7 +438,7 @@ function ligneAccident(
     "Catégorie": ASSURANCE_LIBELLE.ASSURANCES_ACCIDENTS,
     "Produit": "Accidents (historique)",
     "N° police": texteOuNA(s.numeroPolice),
-    "SMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
+    "FMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
     "Statut": confirmee
       ? statutEnCours(s.dateFin, ref.maintenant)
       : s.waveStatut === "echoue"
@@ -493,7 +493,7 @@ function ligneIncendie(
     "Catégorie": ASSURANCE_LIBELLE.ASSURANCES_DOMMAGES,
     "Produit": "Incendie Habitation en Inclusion",
     "N° police": numeroPoliceIncendieSynthetique(s.id, debut),
-    "SMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
+    "FMP": s.capitalGaranti > 0 ? s.capitalGaranti : NA,
     "Statut": s.statut === "expire" ? "Expiré" : complet ? statutEnCours(fin, ref.maintenant) : "En cours de souscription",
     "Type d'émission": complet && nb > 1 ? "Renouvellement" : "Nouvelle affaire",
     "Date d'émission": jourISO(dateEmission),
