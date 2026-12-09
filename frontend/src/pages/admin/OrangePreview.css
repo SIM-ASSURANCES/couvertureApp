@@ -234,3 +234,71 @@
     font-size: 12.5px;
   }
 }
+
+/* Parcours réel (2026-12-09) : avertissement, moyen de paiement, résultat du paiement. */
+.orange-preview-avertissement {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #f5c08a;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.orange-preview-indisponible {
+  border-color: var(--danger, #dc2626);
+  background: #fef2f2;
+  color: var(--danger, #dc2626);
+}
+
+.orange-preview-paiement {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.orange-preview-moyen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 2px solid #f97316;
+  border-radius: 10px;
+  background: #fff7ed;
+}
+
+.orange-preview-moyen-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: #f97316;
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.orange-preview-payer {
+  width: 100%;
+  justify-content: center;
+}
+
+.orange-preview-succes,
+.orange-preview-echec {
+  margin: 0;
+  font-weight: 600;
+}
+
+.orange-preview-succes {
+  color: var(--success, #15803d);
+}
+
+.orange-preview-echec {
+  color: var(--danger, #dc2626);
+}

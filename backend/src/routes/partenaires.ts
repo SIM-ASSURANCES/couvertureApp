@@ -18,7 +18,11 @@ import { genererCleApi, SCOPES_API, EVENEMENTS_WEBHOOK } from "../apiKey.js";
 import { emettreWebhook, webhookUrlValide } from "../services/partnerWebhook.js";
 import { attribuerIdentifiantPartenaire, categorieValide, CategorieVerrouilleeError } from "../services/identifiantsPartenaires.js";
 import { SANS_IMAGES_HISTORIQUE } from "../services/allegement.js";
-import { orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
+import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
+import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney, synchroniserOrangeMoneyPour } from "../services/paiementOrangeMoney.js";
+import { contratsOrangeDuTelephone, lancerRenouvellementOrange } from "../services/renouvellementOrange.js";
+import { resoudreProduitPourPartenaire, souscriptionGeneriqueDejaConfirmee } from "../services/cataloguePartenaire.js";
+import { souscriptionOrangeSchema, souscrireProduitOrange } from "./partnerApi.js";
 import {
   CODES_PRODUITS_API_ORANGE,
   affichageProduitOrange,
@@ -79,7 +83,7 @@ function garantiesApercuOrange(
 
 partenairesRouter.get(
   "/orange-preview/catalogue",
-  requireSuperAdmin,
+  requireAnySuperAdmin,
   asyncHandler(async (_req, res) => {
     const produits = await prisma.produit.findMany({
       where: { code: { in: [...CODES_PRODUITS_API_ORANGE] } },
@@ -121,7 +125,7 @@ partenairesRouter.get(
 
 partenairesRouter.get(
   "/orange-preview/link",
-  requireSuperAdmin,
+  requireAnySuperAdmin,
   asyncHandler(async (_req, res) => {
     const url = urlPublique("/admin/orange-preview");
     const dataUrl = await qrDataUrlLien(url, "#f97316");
@@ -131,10 +135,179 @@ partenairesRouter.get(
 
 partenairesRouter.get(
   "/orange-preview/status",
-  requireSuperAdmin,
+  requireAnySuperAdmin,
   (_req, res) => {
-    res.json({ sandboxReady: orangeMoneySandboxDisponible() });
+    res.json({ sandboxReady: orangeMoneySandboxDisponible(), paiementDisponible: orangeMoneyDisponible() });
   }
+);
+
+// ─────────────────────────────────────────────────────────────────────
+// Aperçu Orange : parcours réel (2026-12-09)
+//
+// Les super-admins (global et de branche) testent en production le parcours de la clé Orange :
+// souscription, paiement Orange Money réel, renouvellement par téléphone — mêmes fonctions que
+// l'API (souscrireProduitOrange, lancerRenouvellementOrange). Les contrats sont rattachés au
+// partenaire interne « SIM Assurances » (celui du QR de l'app mobile, voir seed.ts) SANS clé API :
+// ils se comportent comme une vente Orange (tout dépend du code produit), mais aucun webhook ni
+// aucune notification ne part vers le partenaire Orange.
+// ─────────────────────────────────────────────────────────────────────
+
+/** = TOKEN_QR_DIRECT de seed.ts (non importable : le seed s'exécute dès son import). */
+const TOKEN_QR_PARTENAIRE_APERCU_ORANGE = "app-mobile-direct";
+
+async function partenaireApercuOrangeId(): Promise<string | null> {
+  const qr = await prisma.qrCode.findUnique({
+    where: { token: TOKEN_QR_PARTENAIRE_APERCU_ORANGE },
+    select: { partenaireId: true },
+  });
+  return qr?.partenaireId ?? null;
+}
+
+/** Retour d'Orange vers l'aperçu, qui affiche alors l'état du paiement. */
+function retourApercuOrange(souscriptionId: string, type: "souscription" | "renouvellement"): string {
+  return urlPublique(`/admin/orange-preview?suivi=${type}&souscription=${encodeURIComponent(souscriptionId)}`);
+}
+
+/** Souscription créée depuis l'aperçu (jamais une vente réelle d'un partenaire). */
+async function souscriptionApercuOrange(id: string) {
+  const partenaireId = await partenaireApercuOrangeId();
+  if (!partenaireId) return null;
+  return prisma.souscription.findFirst({
+    where: {
+      id,
+      partenaireId,
+      canalVente: "api",
+      apiKeyId: null,
+      produit: { code: { in: [...CODES_PRODUITS_API_ORANGE] } },
+    },
+    include: { produit: { select: { code: true, libelle: true } } },
+  });
+}
+
+const ORANGE_MONEY_NON_CONFIGURE = "Orange Money n'est pas configuré sur ce serveur (variables ORANGE_MONEY_*).";
+
+partenairesRouter.post(
+  "/orange-preview/souscriptions",
+  requireAnySuperAdmin,
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const partenaireId = await partenaireApercuOrangeId();
+    if (!partenaireId) return res.status(503).json({ error: "Partenaire interne « SIM Assurances » introuvable." });
+    const data = souscriptionOrangeSchema.parse(req.body);
+    const resol = await resoudreProduitPourPartenaire(partenaireId, data.produit, "orange_money");
+    if (!resol.ok) return res.status(400).json({ error: "Ce produit Orange n'est pas disponible." });
+    if (await souscriptionGeneriqueDejaConfirmee(resol.produit.id, data.prospect.nom, data.prospect.telephone)) {
+      return res.status(409).json({
+        error: "Une souscription confirmée existe déjà pour ce nom et ce numéro sur ce produit : changez le nom ou le numéro.",
+      });
+    }
+    await souscrireProduitOrange({ partenaireId, apiKeyId: null }, res, data, resol.produit);
+    if (res.statusCode === 201 && res.locals.souscriptionId) {
+      await logAction({
+        adminId: req.user!.sub,
+        typeAction: "creation",
+        objetType: "souscription",
+        objetId: res.locals.souscriptionId,
+        valeurApres: { source: "apercu_orange", produit: resol.produit.code },
+      });
+    }
+  })
+);
+
+partenairesRouter.post(
+  "/orange-preview/souscriptions/:id/paiement",
+  requireAnySuperAdmin,
+  asyncHandler(async (req, res) => {
+    const s = await souscriptionApercuOrange(req.params.id);
+    if (!s) return res.status(404).json({ error: "Souscription de test introuvable." });
+    if (s.waveStatut === "confirme") return res.status(409).json({ error: "Cette souscription est déjà payée." });
+    if (!orangeMoneyDisponible()) return res.status(503).json({ error: ORANGE_MONEY_NON_CONFIGURE });
+    const echeance = await prisma.paiement.findFirst({
+      where: { souscriptionId: s.id, numeroEcheance: 1, estRenouvellement: false },
+    });
+    if (!echeance) return res.status(500).json({ error: "Aucune échéance à payer pour cette souscription." });
+    if (echeance.statut === "paye") return res.status(409).json({ error: "Cette échéance est déjà payée." });
+    try {
+      const paymentUrl = await ouvrirPaiementOrangeMoney({
+        cible: "echeance",
+        cibleId: echeance.id,
+        montant: echeance.montant,
+        retourUrl: retourApercuOrange(s.id, "souscription"),
+      });
+      res.json({ paymentUrl, montant: echeance.montant });
+    } catch (error) {
+      if (!(error instanceof ErreurOrangeMoney)) throw error;
+      res.status(502).json({ error: `Orange Money : ${error.message}` });
+    }
+  })
+);
+
+/** État d'une souscription de test (et de son dernier renouvellement), Orange interrogé si besoin. */
+partenairesRouter.get(
+  "/orange-preview/souscriptions/:id",
+  requireAnySuperAdmin,
+  asyncHandler(async (req, res) => {
+    const trouvee = await souscriptionApercuOrange(req.params.id);
+    if (!trouvee) return res.status(404).json({ error: "Souscription de test introuvable." });
+    const paiements = () =>
+      prisma.paiement.findMany({
+        where: {
+          souscriptionId: trouvee.id,
+          OR: [{ numeroEcheance: 1, estRenouvellement: false }, { estRenouvellement: true, modePaiementApi: "orange_money" }],
+        },
+        orderBy: { numeroEcheance: "desc" },
+      });
+    // Filet si la notification d'Orange n'est pas (encore) arrivée.
+    for (const p of await paiements()) {
+      if (p.statut !== "paye") await synchroniserOrangeMoneyPour("echeance", p.id);
+    }
+    const [s, apres] = await Promise.all([souscriptionApercuOrange(trouvee.id), paiements()]);
+    const premiere = apres.find((p) => !p.estRenouvellement);
+    const renouvellement = apres.find((p) => p.estRenouvellement);
+    res.json({
+      id: s!.id,
+      produit: s!.produit.libelle,
+      statut: s!.waveStatut === "confirme" ? "confirmee" : "en_attente_paiement",
+      montant: premiere?.montant ?? s!.montantPrime,
+      numeroPolice: s!.numeroPolice,
+      dateDebut: s!.dateDebut,
+      dateFin: s!.dateFin,
+      dernierRenouvellement: renouvellement
+        ? { id: renouvellement.id, statut: renouvellement.statut === "paye" ? "paye" : "en_attente", montant: renouvellement.montant }
+        : null,
+    });
+  })
+);
+
+partenairesRouter.post(
+  "/orange-preview/renouvellement/contrats",
+  requireAnySuperAdmin,
+  asyncHandler(async (req, res) => {
+    const partenaireId = await partenaireApercuOrangeId();
+    if (!partenaireId) return res.status(503).json({ error: "Partenaire interne « SIM Assurances » introuvable." });
+    const { telephone } = z.object({ telephone: z.string().trim().min(8).max(30) }).parse(req.body ?? {});
+    res.json({ contrats: await contratsOrangeDuTelephone(partenaireId, telephone) });
+  })
+);
+
+partenairesRouter.post(
+  "/orange-preview/souscriptions/:id/renouvellement",
+  requireAnySuperAdmin,
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { formule } = z.object({ formule: z.string().trim().min(1).max(40).optional() }).parse(req.body ?? {});
+    const s = await souscriptionApercuOrange(req.params.id);
+    if (!s) return res.status(404).json({ error: "Contrat de test introuvable." });
+    if (!orangeMoneyDisponible()) return res.status(503).json({ error: ORANGE_MONEY_NON_CONFIGURE });
+    const lancement = await lancerRenouvellementOrange(s, formule, retourApercuOrange(s.id, "renouvellement"));
+    if (!lancement.ok) return res.status(lancement.statut).json({ error: lancement.message });
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "creation",
+      objetType: "paiement",
+      objetId: lancement.renouvellementId,
+      valeurApres: { source: "apercu_orange", renouvellement: true, souscriptionId: s.id, montant: lancement.montant },
+    });
+    res.status(201).json({ paymentUrl: lancement.paymentUrl, montant: lancement.montant });
+  })
 );
 
 function parseDateRange(req: {

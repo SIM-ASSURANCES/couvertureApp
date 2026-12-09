@@ -62,7 +62,9 @@ async function request<T>(
   if (!res.ok) {
     let msg = "Erreur";
     try {
-      msg = (await res.json()).error || msg;
+      // `{ error: "…" }` (routes admin) ou `{ error: { code, message } }` (format de l'API partenaire).
+      const erreur = (await res.json()).error;
+      msg = (typeof erreur === "string" ? erreur : erreur?.message) || msg;
     } catch {
       /* ignore */
     }

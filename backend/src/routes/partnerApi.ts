@@ -28,7 +28,7 @@ import {
 import { dateDebutPremiereActivation } from "../services/notify.js";
 import { confirmerEcheance } from "../services/paiementWave.js";
 import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney, synchroniserOrangeMoneyPour } from "../services/paiementOrangeMoney.js";
-import { contratsOrangeDuTelephone, offreRenouvellementOrange } from "../services/renouvellementOrange.js";
+import { contratsOrangeDuTelephone, lancerRenouvellementOrange, offreRenouvellementOrange } from "../services/renouvellementOrange.js";
 import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
 import {
   affichageProduitOrange,
@@ -539,8 +539,17 @@ const souscriptionSchema = z.object({
 
 type DonneesSouscriptionApi = z.infer<typeof souscriptionSchema>;
 
-async function souscrireProduitOrange(
-  req: PartnerRequest,
+/** Corps d'une souscription : partagé avec l'aperçu Orange des super-admins (routes/partenaires.ts). */
+export const souscriptionOrangeSchema = souscriptionSchema;
+
+/**
+ * Vendeur d'une souscription Orange : la clé API d'Orange, ou l'aperçu de l'administration
+ * (`apiKeyId` null : ni notification au partenaire ni webhook, rien ne part vers Orange).
+ */
+export type VendeurOrange = { partenaireId: string; apiKeyId: string | null };
+
+export async function souscrireProduitOrange(
+  vendeur: VendeurOrange,
   res: Response,
   data: DonneesSouscriptionApi,
   produit: Produit
@@ -673,7 +682,7 @@ async function souscrireProduitOrange(
   const s = await prisma.souscription.create({
     data: {
       produitId: produit.id,
-      partenaireId: req.partner!.partenaireId,
+      partenaireId: vendeur.partenaireId,
       clientId: client.id,
       nom: data.prospect.nom,
       prenom: data.prospect.prenom,
@@ -693,7 +702,7 @@ async function souscrireProduitOrange(
       nombreEcheances: 1,
       donneesSpecifiques: donneesSpecifiques as Prisma.InputJsonValue,
       canalVente: "api",
-      apiKeyId: req.partner!.apiKeyId,
+      apiKeyId: vendeur.apiKeyId,
       montantCommissionApi: commissionApi,
       // Orange Money encaisse chez SIM : le partenaire n'a rien à reverser (et ne touche pas de commission).
       montantAReverser: 0,
@@ -716,21 +725,23 @@ async function souscrireProduitOrange(
     dateFinEstimee.setMonth(dateFinEstimee.getMonth() + dureeIncendie);
   }
 
-  await notifyPartenaire(
-    req.partner!.partenaireId,
-    "souscription",
-    `Souscription API ${produit.libelle}`,
-    `Nouvelle souscription ${produit.libelle} (${tarif.prime} FCFA) en attente du paiement Orange Money.`,
-    "/partenaire/souscriptions"
-  );
-  await emettreWebhook(req.partner!.apiKeyId, "souscription.creee", {
-    souscriptionId: s.id,
-    produit: produit.code,
-    formule,
-    statut: "en_attente_paiement",
-    montantAPercevoir: tarif.prime,
-    moyenPaiement: "orange_money",
-  }).catch((e) => console.error("[partnerWebhook] souscription.creee", e));
+  if (vendeur.apiKeyId) {
+    await notifyPartenaire(
+      vendeur.partenaireId,
+      "souscription",
+      `Souscription API ${produit.libelle}`,
+      `Nouvelle souscription ${produit.libelle} (${tarif.prime} FCFA) en attente du paiement Orange Money.`,
+      "/partenaire/souscriptions"
+    );
+    await emettreWebhook(vendeur.apiKeyId, "souscription.creee", {
+      souscriptionId: s.id,
+      produit: produit.code,
+      formule,
+      statut: "en_attente_paiement",
+      montantAPercevoir: tarif.prime,
+      moyenPaiement: "orange_money",
+    }).catch((e) => console.error("[partnerWebhook] souscription.creee", e));
+  }
 
   return apiOk(res, {
     id: s.id,
@@ -780,7 +791,7 @@ partnerApiRouter.post(
       );
     }
     if (req.partner!.canal === "orange_money") {
-      return souscrireProduitOrange(req, res, data, produit);
+      return souscrireProduitOrange({ partenaireId, apiKeyId: req.partner!.apiKeyId }, res, data, produit);
     }
     // Un seul produit RelaxAccidents par client (RelaxVoyage excepté) — services/cumulRelaxAccidents.ts.
     const refusCumul = await refusSiCumulRelaxAccidents(produit.code, data.prospect.telephone);
@@ -1756,63 +1767,19 @@ partnerApiRouter.post(
     if (!s) return apiError(res, 404, "souscription_inconnue", "Souscription Orange Money introuvable pour ce partenaire.");
     res.locals.souscriptionId = s.id;
     const produit = await prisma.produit.findUniqueOrThrow({ where: { id: s.produitId }, select: { code: true, libelle: true } });
-    const offre = await offreRenouvellementOrange({ ...s, produit });
-    if (!offre.renouvelable) return apiError(res, 409, "non_renouvelable", offre.motif!);
-
-    const choix = data.formule ? offre.formules.find((f) => f.formule === data.formule) : undefined;
-    if (data.formule && !choix) {
-      return apiError(
-        res,
-        400,
-        "formule_inconnue",
-        offre.formules.length
-          ? `Formules de ce contrat : ${offre.formules.map((f) => `« ${f.formule} »`).join(", ")}.`
-          : "Ce contrat n'a qu'une formule : n'envoyez pas le champ « formule »."
-      );
-    }
-    const montant = choix?.montant ?? offre.montant!;
-
-    // Une nouvelle échéance à chaque demande, sans supprimer les précédentes : le client peut encore
-    // payer une page Orange déjà ouverte, et ce paiement doit alors trouver son échéance.
-    const dernier = await prisma.paiement.findFirst({ where: { souscriptionId: s.id }, orderBy: { numeroEcheance: "desc" } });
-    const p = await prisma.paiement.create({
-      data: {
-        souscriptionId: s.id,
-        numeroEcheance: (dernier?.numeroEcheance ?? 0) + 1,
-        montant,
-        dateEcheance: new Date(),
-        estRenouvellement: true,
-        formuleRenouvellement: data.formule ?? null,
-        modePaiementApi: "orange_money",
-        commissionApi: 0,
-        montantAReverser: 0,
-      },
-    });
-
-    try {
-      const paymentUrl = await ouvrirPaiementOrangeMoney({
-        cible: "echeance",
-        cibleId: p.id,
-        montant,
-        retourUrl: retourOrangeUrl(),
-      });
-      return apiOk(res, {
-        renouvellementId: p.id,
-        souscriptionId: s.id,
-        numeroPolice: s.numeroPolice,
-        formule: data.formule ?? null,
-        duree: choix?.duree ?? offre.dureeAjoutee,
-        montant,
-        statut: "en_attente",
-        paymentUrl,
-        statutUrl: `/api/partner/v1/souscriptions/${s.id}/renouvellement/${p.id}`,
-      }, undefined, 201);
-    } catch (error) {
-      if (!(error instanceof ErreurOrangeMoney)) throw error;
-      // Aucune page de paiement n'a été ouverte : l'échéance ne sera jamais payée.
-      await prisma.paiement.delete({ where: { id: p.id } });
-      return apiError(res, 502, "orange_money_erreur", error.message);
-    }
+    const lancement = await lancerRenouvellementOrange({ ...s, produit }, data.formule, retourOrangeUrl());
+    if (!lancement.ok) return apiError(res, lancement.statut, lancement.code, lancement.message);
+    return apiOk(res, {
+      renouvellementId: lancement.renouvellementId,
+      souscriptionId: s.id,
+      numeroPolice: s.numeroPolice,
+      formule: lancement.formule,
+      duree: lancement.duree,
+      montant: lancement.montant,
+      statut: "en_attente",
+      paymentUrl: lancement.paymentUrl,
+      statutUrl: `/api/partner/v1/souscriptions/${s.id}/renouvellement/${lancement.renouvellementId}`,
+    }, undefined, 201);
   })
 );
 

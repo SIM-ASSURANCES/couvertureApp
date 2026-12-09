@@ -1173,7 +1173,7 @@ export default function Partenaires() {
         subtitle="Gérez le réseau de commerçants distributeurs et leurs QR codes."
         actions={
           <>
-            {user?.role === "SUPER_ADMIN" && (
+            {(user?.role === "SUPER_ADMIN" || user?.role === "BRANCH_SUPER_ADMIN") && (
               <Link className="btn btn-primary" to="/admin/orange-preview">
                 <QrCode size={16} /> Aperçu des produits Orange
               </Link>

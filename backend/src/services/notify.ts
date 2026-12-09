@@ -157,8 +157,11 @@ export async function sendSMS(to: string, message: string) {
     return { ok: true };
   }
 
-  // Format international avec « + » (ex. +2250705920996)
-  const recipient = `+${to.replace(/\D/g, "")}`;
+  // Format international avec « + » (ex. +2250705920996). Un numéro ivoirien local à 10 chiffres
+  // (« 0705920996 », tel que l'API partenaire et la clé Orange le reçoivent) devenait « +0705920996 »,
+  // refusé par le fournisseur : on lui ajoute l'indicatif 225 (2026-12-09).
+  const chiffres = to.replace(/\D/g, "");
+  const recipient = `+${chiffres.length === 10 ? `225${chiffres}` : chiffres}`;
 
   const payload: Record<string, string> = {
     to: recipient,

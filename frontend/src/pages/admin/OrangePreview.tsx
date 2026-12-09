@@ -1,12 +1,142 @@
-import { useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Check, Copy, ExternalLink, QrCode } from "lucide-react";
 import "./OrangePreview.css";
+import { api } from "../../api";
 import { useAuth } from "../../auth";
 import { Card, ErrorBox, Loader, PageHeader, fcfa } from "../../components/ui";
 import PhotoCapture from "../../components/PhotoCapture";
-import SignaturePad from "../../components/SignaturePad";
+import SignaturePad, { type SignaturePadHandle } from "../../components/SignaturePad";
 import { useFetch } from "../../useFetch";
+
+/** État du service Orange Money sur le serveur. */
+type StatutOrange = { paiementDisponible: boolean; sandboxReady: boolean };
+
+/** Contrat renvoyé par la recherche par téléphone (mêmes champs que l'API Orange). */
+type ContratRenouvelable = {
+  souscriptionId: string;
+  numeroPolice: string | null;
+  libelleProduit: string;
+  capitalGaranti: number;
+  dateFin: string | null;
+  statut: "en_cours" | "expire";
+  renouvelable: boolean;
+  motif: string | null;
+  montant: number | null;
+  dureeAjoutee: string | null;
+  formules: { formule: string; duree: string; montant: number; formuleActuelle: boolean }[];
+};
+
+type EtatSouscriptionTest = {
+  id: string;
+  produit: string;
+  statut: "confirmee" | "en_attente_paiement";
+  montant: number;
+  numeroPolice: string | null;
+  dateDebut: string | null;
+  dateFin: string | null;
+  dernierRenouvellement: { id: string; statut: "paye" | "en_attente"; montant: number } | null;
+};
+
+const dateFr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("fr-FR") : "—");
+
+/** Ouvre la page de paiement Orange Money de la première échéance d'une souscription de test. */
+async function payerSouscription(id: string) {
+  const { paymentUrl } = await api.post<{ paymentUrl: string }>(`/partenaires/orange-preview/souscriptions/${id}/paiement`);
+  window.location.href = paymentUrl;
+}
+
+/**
+ * Au retour d'Orange (`?suivi=…&souscription=…`) : état du paiement, relu toutes les 4 s tant qu'il
+ * est en attente (le serveur interroge Orange si sa notification n'est pas encore arrivée).
+ */
+function SuiviPaiement({
+  souscriptionId,
+  type,
+  echec,
+  onFermer,
+}: {
+  souscriptionId: string;
+  type: "souscription" | "renouvellement";
+  echec: boolean;
+  onFermer: () => void;
+}) {
+  const [etat, setEtat] = useState<EtatSouscriptionTest | null>(null);
+  const [erreur, setErreur] = useState("");
+  const [lectures, setLectures] = useState(0);
+  const [relance, setRelance] = useState(false);
+  const paye = !!etat && (type === "renouvellement" ? etat.dernierRenouvellement?.statut === "paye" : etat.statut === "confirmee");
+
+  useEffect(() => {
+    let actif = true;
+    api
+      .get<EtatSouscriptionTest>(`/partenaires/orange-preview/souscriptions/${souscriptionId}`)
+      .then((e) => actif && setEtat(e))
+      .catch((e: Error) => actif && setErreur(e.message));
+    return () => {
+      actif = false;
+    };
+  }, [souscriptionId, lectures]);
+
+  useEffect(() => {
+    // 30 lectures × 4 s = 2 minutes, puis bouton « Actualiser ».
+    if (!etat || paye || echec || lectures >= 30) return;
+    const minuteur = setTimeout(() => setLectures((n) => n + 1), 4000);
+    return () => clearTimeout(minuteur);
+  }, [etat, paye, echec, lectures]);
+
+  async function reessayer() {
+    setErreur("");
+    setRelance(true);
+    try {
+      await payerSouscription(souscriptionId);
+    } catch (e) {
+      setErreur((e as Error).message);
+      setRelance(false);
+    }
+  }
+
+  return (
+    <Card title={type === "renouvellement" ? "Résultat du renouvellement" : "Résultat de la souscription"} style={{ marginTop: 24 }}>
+      {erreur && <ErrorBox message={erreur} />}
+      {!etat && !erreur && <Loader label="Lecture de l’état du paiement…" />}
+      {etat && (
+        <div aria-live="polite" style={{ display: "grid", gap: 8, fontSize: 14 }}>
+          {paye ? (
+            <p className="orange-preview-succes">
+              Paiement Orange Money reçu : le contrat {etat.produit} est {type === "renouvellement" ? "renouvelé" : "actif"}.
+            </p>
+          ) : echec ? (
+            <p className="orange-preview-echec">Le paiement a été annulé ou refusé par Orange Money.</p>
+          ) : (
+            <p className="muted">
+              En attente de la confirmation d’Orange Money…{lectures >= 30 && " La confirmation tarde : actualisez dans un moment."}
+            </p>
+          )}
+          <div>Produit : <strong>{etat.produit}</strong></div>
+          <div>
+            Montant : <strong>{fcfa(type === "renouvellement" ? etat.dernierRenouvellement?.montant ?? 0 : etat.montant)}</strong>
+          </div>
+          {etat.numeroPolice && <div>N° de police : <strong>{etat.numeroPolice}</strong></div>}
+          {etat.statut === "confirmee" && (
+            <div>Période : du <strong>{dateFr(etat.dateDebut)}</strong> au <strong>{dateFr(etat.dateFin)}</strong></div>
+          )}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {!paye && type === "souscription" && etat.statut !== "confirmee" && (
+              <button type="button" className="btn btn-primary" disabled={relance} onClick={() => void reessayer()}>
+                {relance ? "Ouverture d’Orange Money…" : `Payer ${fcfa(etat.montant)} par Orange Money`}
+              </button>
+            )}
+            {!paye && !echec && lectures >= 30 && (
+              <button type="button" className="btn btn-ghost" onClick={() => setLectures(0)}>Actualiser</button>
+            )}
+            <button type="button" className="btn btn-ghost" onClick={onFermer}>Faire un autre test</button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 type ProduitApercu = {
   code: string;
@@ -150,76 +280,131 @@ function ChampChoix({
 
 /**
  * Parcours de renouvellement de la clé Orange : un seul champ (le téléphone), la liste des contrats,
- * le choix de la durée quand il y en a plusieurs. Les contrats montrés sont des exemples.
+ * le choix de la durée quand il y en a plusieurs, puis le paiement Orange Money réel. Seuls les
+ * contrats souscrits depuis cet aperçu sont proposés (jamais ceux des clients d'Orange).
  */
-function ApercuRenouvellement({ formulesIncendie }: { formulesIncendie: FormuleProduitOrange[] }) {
+function ApercuRenouvellement({ paiementDisponible }: { paiementDisponible: boolean }) {
   const [telephone, setTelephone] = useState("");
+  const [contrats, setContrats] = useState<ContratRenouvelable[] | null>(null);
   const [recherche, setRecherche] = useState(false);
-  const [contrat, setContrat] = useState("");
+  const [contratId, setContratId] = useState("");
   const [formule, setFormule] = useState("");
-  const durees = formulesIncendie.filter((f) => f.capitalGaranti === 500_000).sort((a, b) => a.prime - b.prime);
-  const choisie = durees.find((f) => f.id === formule) ?? durees[0];
-  const contrats = [
-    { id: "incendie", nom: "Forfait Incendie Habitation", detail: "Police POL-INC-EXEMPLE · capital 500 000 FCFA" },
-    { id: "accidents", nom: "Accidents Frais Médicaux", detail: "Police POL-ORA-EXEMPLE · 2 mois — 1 000 FCFA" },
-  ];
-  const montant = contrat === "accidents" ? 1000 : choisie?.prime;
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState("");
+  const contrat = contrats?.find((c) => c.souscriptionId === contratId);
+  const formuleChoisie =
+    contrat?.formules.find((f) => f.formule === formule) ?? contrat?.formules.find((f) => f.formuleActuelle) ?? contrat?.formules[0];
+  const montant = formuleChoisie?.montant ?? contrat?.montant ?? null;
+
+  async function chercher(event: FormEvent) {
+    event.preventDefault();
+    setErreur("");
+    setRecherche(true);
+    setContratId("");
+    try {
+      const r = await api.post<{ contrats: ContratRenouvelable[] }>("/partenaires/orange-preview/renouvellement/contrats", { telephone });
+      setContrats(r.contrats);
+    } catch (e) {
+      setErreur((e as Error).message);
+      setContrats(null);
+    } finally {
+      setRecherche(false);
+    }
+  }
+
+  async function payer() {
+    if (!contrat) return;
+    setErreur("");
+    setEnvoi(true);
+    try {
+      const { paymentUrl } = await api.post<{ paymentUrl: string }>(
+        `/partenaires/orange-preview/souscriptions/${contrat.souscriptionId}/renouvellement`,
+        contrat.formules.length > 1 && formuleChoisie ? { formule: formuleChoisie.formule } : {}
+      );
+      window.location.href = paymentUrl;
+    } catch (e) {
+      setErreur((e as Error).message);
+      setEnvoi(false);
+    }
+  }
 
   return (
     <div>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          setRecherche(true);
-          setContrat("");
-        }}
-      >
+      <form onSubmit={(event) => void chercher(event)}>
         <ChampTexte
           label="Numéro de téléphone"
           type="tel"
           value={telephone}
           onChange={(valeur) => {
             setTelephone(valeur);
-            setRecherche(false);
+            setContrats(null);
           }}
           required
         />
-        <button type="submit" className="btn btn-primary">Voir mes contrats</button>
+        <button type="submit" className="btn btn-primary" disabled={recherche}>
+          {recherche ? "Recherche…" : "Voir mes contrats"}
+        </button>
       </form>
 
-      {recherche && (
+      {erreur && <div style={{ marginTop: 12 }}><ErrorBox message={erreur} /></div>}
+
+      {contrats && (
         <section style={{ marginTop: 20 }} aria-live="polite">
-          <p className="muted" style={{ fontSize: 12 }}>Exemple d’affichage : aucun contrat réel n’est recherché.</p>
-          <div className="orange-preview-liste">
-            {contrats.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className="orange-preview-produit"
-                aria-pressed={contrat === c.id}
-                style={contrat === c.id ? { borderColor: "var(--sim-primary, #004b9c)", borderWidth: 2 } : undefined}
-                onClick={() => setContrat(c.id)}
-              >
-                <span>
-                  <span className="orange-preview-nom">{c.nom}</span>
-                  <span className="orange-preview-prix">{c.detail}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {contrat === "incendie" && (
+          {contrats.length === 0 ? (
+            <p className="muted" style={{ fontSize: 13 }}>
+              Aucun contrat payé pour ce numéro. Seuls les contrats souscrits depuis cet aperçu sont proposés.
+            </p>
+          ) : (
+            <div className="orange-preview-liste">
+              {contrats.map((c) => (
+                <button
+                  key={c.souscriptionId}
+                  type="button"
+                  className="orange-preview-produit"
+                  aria-pressed={contratId === c.souscriptionId}
+                  style={contratId === c.souscriptionId ? { borderColor: "var(--sim-primary, #004b9c)", borderWidth: 2 } : undefined}
+                  onClick={() => {
+                    setContratId(c.souscriptionId);
+                    setFormule("");
+                  }}
+                >
+                  <span>
+                    <span className="orange-preview-nom">{c.libelleProduit}</span>
+                    <span className="orange-preview-prix">
+                      Police {c.numeroPolice} · {c.statut === "expire" ? "expiré le" : "jusqu’au"} {dateFr(c.dateFin)}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {contrat && !contrat.renouvelable && (
+            <p className="orange-preview-echec" style={{ marginTop: 12 }}>{contrat.motif}</p>
+          )}
+          {contrat?.renouvelable && contrat.formules.length > 1 && (
             <div style={{ marginTop: 12 }}>
               <ChampChoix
                 label="Durée à ajouter"
-                value={choisie?.id ?? ""}
+                value={formuleChoisie?.formule ?? ""}
                 onChange={setFormule}
-                options={durees.map((f) => ({ value: f.id, label: `${f.dureeContrat} — ${f.prime.toLocaleString("fr-FR")} FCFA` }))}
+                options={contrat.formules.map((f) => ({ value: f.formule, label: `${f.duree} — ${f.montant.toLocaleString("fr-FR")} FCFA` }))}
               />
             </div>
           )}
-          {contrat && montant !== undefined && (
-            <button type="button" className="btn btn-primary" style={{ marginTop: 12 }} disabled>
-              Payer {fcfa(montant)} par Orange Money
+          {contrat?.renouvelable && contrat.formules.length <= 1 && contrat.dureeAjoutee && (
+            <p style={{ marginTop: 12, fontSize: 13 }}>
+              <strong>Durée ajoutée</strong> : <Chiffres texte={contrat.dureeAjoutee} />
+            </p>
+          )}
+          {contrat?.renouvelable && montant !== null && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ marginTop: 12 }}
+              disabled={envoi || !paiementDisponible}
+              onClick={() => void payer()}
+            >
+              {envoi ? "Ouverture d’Orange Money…" : `Payer ${fcfa(montant)} par Orange Money`}
             </button>
           )}
         </section>
@@ -230,15 +415,29 @@ function ApercuRenouvellement({ formulesIncendie }: { formulesIncendie: FormuleP
 
 export default function OrangePreview() {
   const { user } = useAuth();
-  const globalSuperAdmin = user?.role === "SUPER_ADMIN";
+  // Super Admin global et super-admins de branche (2026-12-09) : mêmes droits sur cet aperçu.
+  const superAdmin = user?.role === "SUPER_ADMIN" || user?.role === "BRANCH_SUPER_ADMIN";
   const { data: lien, loading: lienLoading, error: lienError } = useFetch<LienApercu>(
-    globalSuperAdmin ? "/partenaires/orange-preview/link" : null
+    superAdmin ? "/partenaires/orange-preview/link" : null
   );
   const {
     data: catalogueOrange,
     loading: catalogueLoading,
     error: catalogueError,
-  } = useFetch<CatalogueProduitsOrange>(globalSuperAdmin ? "/partenaires/orange-preview/catalogue" : null);
+  } = useFetch<CatalogueProduitsOrange>(superAdmin ? "/partenaires/orange-preview/catalogue" : null);
+  const { data: statutOrange } = useFetch<StatutOrange>(superAdmin ? "/partenaires/orange-preview/status" : null);
+  const paiementDisponible = statutOrange?.paiementDisponible ?? false;
+
+  // Retour d'Orange : /admin/orange-preview?suivi=souscription|renouvellement&souscription=…[&paiement=echec]
+  const [parametres, setParametres] = useSearchParams();
+  const suiviSouscription = parametres.get("souscription");
+  const suiviType = parametres.get("suivi") === "renouvellement" ? "renouvellement" : "souscription";
+
+  const signatureRef = useRef<SignaturePadHandle>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const [erreurEnvoi, setErreurEnvoi] = useState("");
+  // Souscription créée mais dont la page Orange n'a pas pu s'ouvrir : le paiement peut être relancé.
+  const [souscriptionNonPayee, setSouscriptionNonPayee] = useState<string | null>(null);
 
   const [selectedCode, setSelectedCode] = useState(PRODUITS[0].code);
   // false = accueil (« Je souscris » / « Renouvellement ») ; true = formulaire du produit.
@@ -302,7 +501,90 @@ export default function OrangePreview() {
         : voyage.formule;
   const formuleChoisie = formulesProduit.find((formule) => formule.id === formuleChoisieId);
 
-  if (!globalSuperAdmin) return <Navigate to="/admin" replace />;
+  if (!superAdmin) return <Navigate to="/admin" replace />;
+
+  /** Corps envoyé au serveur : exactement celui de POST /api/partner/v1/souscriptions (clé Orange). */
+  function corpsSouscription(signature: string): Record<string, unknown> | string {
+    const identite = { nom: prospect.nom.trim(), prenom: prospect.prenom.trim(), telephone: prospect.telephone };
+    if (selectedCode === "orange_accidents_frais_medicaux") {
+      if (!photoCni || !photoSelfie) return "Ajoutez la photo de la pièce d’identité et le selfie.";
+      return {
+        produit: selectedCode,
+        prospect: {
+          ...identite,
+          civilite: accidents.civilite,
+          sexe: accidents.sexe,
+          dateNaissance: accidents.dateNaissance,
+          numeroPieceIdentite: accidents.numeroPieceIdentite.trim(),
+        },
+        formulaire: {
+          profession: accidents.profession,
+          ville: accidents.ville,
+          commune: accidents.commune,
+          adresse: accidents.adresse,
+          typePiece: accidents.typePiece,
+          beneficiaire: { nom: accidents.beneficiaireNom, telephone: accidents.beneficiaireTelephone },
+          signature,
+        },
+        pieceIdentiteUrl: photoCni,
+        selfieUrl: photoSelfie,
+      };
+    }
+    if (selectedCode === "orange_incendie_habitation") {
+      if (!incendie.formule) return "Choisissez l’option et la durée du contrat.";
+      return {
+        produit: selectedCode,
+        formule: incendie.formule,
+        prospect: identite,
+        formulaire: {
+          confirmeConstructionAssurable: incendie.confirmeConstruction,
+          referenceFactureCieSodeci: incendie.referenceFacture,
+          ...(photoFacture ? { factureCieSodeciUrl: photoFacture } : {}),
+          nombrePieces: Number(incendie.nombrePieces),
+          ville: incendie.ville,
+          commune: incendie.commune,
+          quartier: incendie.quartier,
+          signature,
+        },
+      };
+    }
+    if (!voyage.formule) return "Choisissez une formule.";
+    return {
+      produit: selectedCode,
+      formule: voyage.formule,
+      prospect: identite,
+      formulaire: {
+        compagnie: voyage.compagnie,
+        lieuDepart: voyage.lieuDepart,
+        lieuArrivee: voyage.lieuArrivee,
+        dateDepart: voyage.dateDepart,
+        beneficiaire: { nom: voyage.beneficiaireNom, telephone: voyage.beneficiaireTelephone },
+        signature,
+      },
+    };
+  }
+
+  /** Crée la souscription (comme Orange par l'API) puis ouvre la page de paiement Orange Money. */
+  async function souscrire(event: FormEvent) {
+    event.preventDefault();
+    setErreurEnvoi("");
+    setSouscriptionNonPayee(null);
+    const signature = signatureRef.current?.isEmpty() ? null : signatureRef.current?.toDataURL() ?? null;
+    if (!signature) return setErreurEnvoi("La signature est obligatoire.");
+    const corps = corpsSouscription(signature);
+    if (typeof corps === "string") return setErreurEnvoi(corps);
+
+    setEnvoi(true);
+    let id: string | null = null;
+    try {
+      ({ data: { id } } = await api.post<{ data: { id: string } }>("/partenaires/orange-preview/souscriptions", corps));
+      await payerSouscription(id);
+    } catch (e) {
+      setErreurEnvoi((e as Error).message);
+      if (id) setSouscriptionNonPayee(id);
+      setEnvoi(false);
+    }
+  }
 
   /** Prime la plus basse du catalogue réel ; null si le produit n'a pas (encore) de formule. */
   function primeDepart(code: string): number | null {
@@ -334,13 +616,32 @@ export default function OrangePreview() {
     <div className="orange-preview">
       <PageHeader
         title="Aperçu des produits Orange Money"
-        subtitle="Consultez les produits, formulaires et garanties. Aucune souscription ni aucun paiement ne peut être lancé depuis cette page."
+        subtitle="Testez le parcours de la clé Orange : souscription et renouvellement avec un vrai paiement Orange Money."
         actions={<Link className="btn btn-ghost" to="/admin/partenaires">Retour aux partenaires</Link>}
       />
 
+      <div
+        className={statutOrange && !paiementDisponible ? "orange-preview-avertissement orange-preview-indisponible" : "orange-preview-avertissement"}
+        role="note"
+      >
+        {statutOrange && !paiementDisponible
+          ? "Orange Money n’est pas configuré sur ce serveur : les formulaires s’affichent, mais aucun paiement ne peut être lancé."
+          : "Paiement réel : le montant est débité du compte Orange Money utilisé et le contrat est émis (police, SMS au client). Les contrats de test sont rattachés au partenaire interne « SIM Assurances »."}
+      </div>
+
+      {suiviSouscription && (
+        <SuiviPaiement
+          key={`${suiviType}-${suiviSouscription}`}
+          souscriptionId={suiviSouscription}
+          type={suiviType}
+          echec={parametres.get("paiement") === "echec"}
+          onFermer={() => setParametres({}, { replace: true })}
+        />
+      )}
+
       <Card title="Lien et QR code d’aperçu" style={{ marginTop: 24 }}>
         <p style={{ marginTop: 0, color: "var(--text-2)", fontSize: 13 }}>
-          Le lien et le QR sont réservés au Super Admin global connecté et permettent de consulter les trois produits et leurs formulaires.
+          Le lien et le QR ouvrent cet aperçu ; il faut être connecté en Super Admin (global ou de branche).
         </p>
         {lienLoading && <Loader label="Génération du lien et du QR code…" />}
         {lienError && <ErrorBox message={lienError} />}
@@ -445,14 +746,12 @@ export default function OrangePreview() {
                 <>
                   <div className="orange-preview-invite">Renouveler mon contrat</div>
                   <div className="orange-preview-aide">Saisissez le numéro de téléphone utilisé à la souscription.</div>
-                  <ApercuRenouvellement
-                    formulesIncendie={catalogueOrange?.produits.find((p) => p.code === "orange_incendie_habitation")?.formules ?? []}
-                  />
+                  <ApercuRenouvellement paiementDisponible={paiementDisponible} />
                 </>
               )}
             </>
           ) : (
-            <div>
+            <form onSubmit={(event) => void souscrire(event)}>
               <button type="button" className="orange-preview-retour" onClick={() => setOuvert(false)}>
                 ← Retour au choix du produit
               </button>
@@ -618,7 +917,7 @@ export default function OrangePreview() {
                 <div className="orange-preview-grid orange-preview-media-grid">
                   <PhotoCapture label="Photo de la pièce d’identité" value={photoCni} onChange={setPhotoCni} required />
                   <PhotoCapture label="Selfie (photo de la carte de prise en charge)" value={photoSelfie} onChange={setPhotoSelfie} required />
-                  <SignaturePad label="Signature de l’assuré" />
+                  <SignaturePad ref={signatureRef} label="Signature de l’assuré" />
                 </div>
               </section>
             </>
@@ -651,7 +950,7 @@ export default function OrangePreview() {
                 <div className="orange-preview-grid orange-preview-media-grid">
                   <ChampTexte label="Référence CIE/SODECI" value={incendie.referenceFacture} onChange={(referenceFacture) => setIncendie((ancien) => ({ ...ancien, referenceFacture }))} required maxLength={120} />
                   <PhotoCapture label="Photo facture CIE/SODECI (facultative)" value={photoFacture} onChange={setPhotoFacture} />
-                  <SignaturePad label="Signature du souscripteur" />
+                  <SignaturePad ref={signatureRef} label="Signature du souscripteur" />
                 </div>
               </section>
             </>
@@ -672,12 +971,47 @@ export default function OrangePreview() {
               </section>
               <section style={{ marginTop: 20 }}>
                 <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Signature</h3>
-                <SignaturePad label="Signature de l’assuré" />
+                <SignaturePad ref={signatureRef} label="Signature de l’assuré" />
               </section>
             </>
           )}
 
-            </div>
+              <section className="orange-preview-paiement">
+                <div className="orange-preview-moyen" aria-label="Moyen de paiement">
+                  <span className="orange-preview-moyen-logo" aria-hidden="true">OM</span>
+                  <span>
+                    <strong>Orange Money</strong>
+                    <span className="muted" style={{ display: "block", fontSize: 12 }}>
+                      Seul moyen de paiement de la clé Orange.
+                    </span>
+                  </span>
+                </div>
+                {erreurEnvoi && <ErrorBox message={erreurEnvoi} />}
+                {souscriptionNonPayee && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setErreurEnvoi("");
+                      void payerSouscription(souscriptionNonPayee).catch((e: Error) => setErreurEnvoi(e.message));
+                    }}
+                  >
+                    Réessayer d’ouvrir le paiement
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="btn btn-primary orange-preview-payer"
+                  disabled={envoi || !paiementDisponible || !formuleChoisie}
+                >
+                  {envoi
+                    ? "Ouverture d’Orange Money…"
+                    : formuleChoisie
+                      ? `Payer ${fcfa(formuleChoisie.prime)} par Orange Money`
+                      : "Choisissez une formule"}
+                </button>
+              </section>
+            </form>
           )}
         </div>
       </div>

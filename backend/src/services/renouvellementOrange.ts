@@ -8,6 +8,7 @@
 import type { Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
 import { normaliserTelephone } from "./clients.js";
+import { ErreurOrangeMoney, ouvrirPaiementOrangeMoney } from "./paiementOrangeMoney.js";
 import { optionsRenouvellement } from "./renouvellementFormule.js";
 import {
   CODES_PRODUITS_API_ORANGE,
@@ -107,4 +108,61 @@ export async function contratsOrangeDuTelephone(partenaireId: string, telephone:
       };
     })
   );
+}
+
+export type LancementRenouvellementOrange =
+  | { ok: true; renouvellementId: string; formule: string | null; duree: string | null; montant: number; paymentUrl: string }
+  | { ok: false; statut: number; code: string; message: string };
+
+/**
+ * Crée l'échéance de renouvellement et ouvre la page de paiement Orange Money (API Orange et aperçu
+ * de l'administration). `formule` absente = reconduction à l'identique.
+ */
+export async function lancerRenouvellementOrange(
+  s: SouscriptionOrange,
+  formule: string | undefined,
+  retourUrl: string
+): Promise<LancementRenouvellementOrange> {
+  const offre = await offreRenouvellementOrange(s);
+  if (!offre.renouvelable) return { ok: false, statut: 409, code: "non_renouvelable", message: offre.motif! };
+
+  const choix = formule ? offre.formules.find((f) => f.formule === formule) : undefined;
+  if (formule && !choix) {
+    return {
+      ok: false,
+      statut: 400,
+      code: "formule_inconnue",
+      message: offre.formules.length
+        ? `Formules de ce contrat : ${offre.formules.map((f) => `« ${f.formule} »`).join(", ")}.`
+        : "Ce contrat n'a qu'une formule : n'envoyez pas le champ « formule ».",
+    };
+  }
+  const montant = choix?.montant ?? offre.montant!;
+
+  // Une nouvelle échéance à chaque demande, sans supprimer les précédentes : le client peut encore
+  // payer une page Orange déjà ouverte, et ce paiement doit alors trouver son échéance.
+  const dernier = await prisma.paiement.findFirst({ where: { souscriptionId: s.id }, orderBy: { numeroEcheance: "desc" } });
+  const p = await prisma.paiement.create({
+    data: {
+      souscriptionId: s.id,
+      numeroEcheance: (dernier?.numeroEcheance ?? 0) + 1,
+      montant,
+      dateEcheance: new Date(),
+      estRenouvellement: true,
+      formuleRenouvellement: formule ?? null,
+      modePaiementApi: "orange_money",
+      commissionApi: 0,
+      montantAReverser: 0,
+    },
+  });
+
+  try {
+    const paymentUrl = await ouvrirPaiementOrangeMoney({ cible: "echeance", cibleId: p.id, montant, retourUrl });
+    return { ok: true, renouvellementId: p.id, formule: formule ?? null, duree: choix?.duree ?? offre.dureeAjoutee, montant, paymentUrl };
+  } catch (error) {
+    if (!(error instanceof ErreurOrangeMoney)) throw error;
+    // Aucune page de paiement n'a été ouverte : l'échéance ne sera jamais payée.
+    await prisma.paiement.delete({ where: { id: p.id } });
+    return { ok: false, statut: 502, code: "orange_money_erreur", message: error.message };
+  }
 }
