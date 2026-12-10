@@ -80,6 +80,20 @@ export function multiplicateurDureeRaf(produitCode: string, dureeMois: unknown):
   return DUREES_RAF[produitCode]?.find((d) => d.mois === dureeMois)?.multiplicateur ?? 1;
 }
 
+/**
+ * Décomposition de la prime RelaxAccidents Frais Médicaux Livreurs/MotoTaxis (tableau fourni par
+ * l'utilisateur le 2026-12-10, le même que le Forfait Incendie Orange) : prime nette + accessoires
+ * + taxes = prime TTC de la formule de base, multipliés par la durée (×10 pour 12 mois). Exemple :
+ * 500 F × 12 mois = 3 190 + 1 250 + 560 = 5 000 F.
+ */
+export const DECOMPOSITION_RAF_LIVREURS: Record<string, { prime: number; primeHT: number; fg: number; taxes: number }> = {
+  "500": { prime: 500, primeHT: 319, fg: 125, taxes: 56 },
+  "1000": { prime: 1000, primeHT: 639, fg: 250, taxes: 111 },
+};
+
+/** Marqueur posé sur une ligne de barème Livreurs une fois la décomposition appliquée (voir seed.ts). */
+export const MARQUEUR_DECOMPOSITION_RAF_LIVREURS = "2026-12-10";
+
 /** Message renvoyé quand un client d'avant le 2026-10-30 (onglet resté ouvert, APK ≤ 1.12) envoie encore l'option. */
 export const MESSAGE_OPTION_DECES_SUPPRIMEE =
   "L'option Décès n'existe plus : la garantie Décès est incluse dans la formule. Rechargez la page ou mettez à jour l'application.";

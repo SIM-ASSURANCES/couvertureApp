@@ -1,5 +1,5 @@
 import { seedProduitsOrange } from "./services/seedProduitsOrange.js";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { formuleRelaxAccidentsGenerale, type Classe, type CycleRelaxAccidentsGenerale } from "./services/relaxAccidentsGenerale.js";
 import { resoudreOuCreerClient } from "./services/clients.js";
@@ -7,7 +7,14 @@ import { emettreFacture } from "./services/facture.js";
 import { attribuerIdentifiantsEnAttente } from "./services/identifiantsPartenaires.js";
 import { COMPOSITION_SANTE, FORMULES_SANTE, PRODUITS_SANTE, SOUS_BRANCHE_SANTE } from "./services/assurancesSante.js";
 import { cycleDeSouscription } from "./services/periodiciteDommages.js";
-import { ANCIEN_DECES_RAF_PAR_FORMULE, DUREES_RAF, GARANTIES_RAF_PAR_FORMULE } from "./services/garantieDecesFraisMedicaux.js";
+import {
+  ANCIEN_DECES_RAF_PAR_FORMULE,
+  DECOMPOSITION_RAF_LIVREURS,
+  DUREES_RAF,
+  GARANTIES_RAF_PAR_FORMULE,
+  MARQUEUR_DECOMPOSITION_RAF_LIVREURS,
+  multiplicateurDureeRaf,
+} from "./services/garantieDecesFraisMedicaux.js";
 const prisma = new PrismaClient();
 
 async function seedSuperAdmin() {
@@ -986,6 +993,42 @@ async function creerDureesRaf() {
   if (lignes > 0) console.log(`[seed] RelaxAccidents Frais Médicaux : ${lignes} formule(s) de durée créée(s).`);
 }
 
+/**
+ * Migration ponctuelle (2026-12-10) : prime nette / accessoires / taxes de chaque ligne de barème
+ * RelaxAccidents Frais Médicaux Livreurs/MotoTaxis selon DECOMPOSITION_RAF_LIVREURS × multiplicateur
+ * de la durée. Une fois appliquée, la ligne porte `donneesSpecifiques.decomposition` et n'est plus
+ * jamais retouchée (un admin peut la modifier ensuite dans l'écran des tarifs). Une ligne dont la
+ * prime ne correspond plus au calcul (modifiée par un admin) est laissée telle quelle.
+ */
+async function appliquerDecompositionRafLivreurs() {
+  const produit = await prisma.produit.findUnique({ where: { code: "relaxaccidents_fraismedicaux_livreurs" }, select: { id: true } });
+  if (!produit) return;
+  const tarifs = await prisma.tarifProduit.findMany({ where: { produitId: produit.id } });
+  let lignes = 0;
+  for (const t of tarifs) {
+    const donnees = (t.donneesSpecifiques ?? {}) as Record<string, unknown>;
+    if (donnees.decomposition) continue;
+    const base = DECOMPOSITION_RAF_LIVREURS[(t.libelleVariante ?? "").split("_")[0]];
+    if (!base) continue;
+    const m = multiplicateurDureeRaf("relaxaccidents_fraismedicaux_livreurs", donnees.dureeMois ?? 1);
+    if (t.prime !== base.prime * m) {
+      console.warn(`[seed] RAF Livreurs ${t.libelleVariante} : prime ${t.prime} ≠ ${base.prime * m}, décomposition non appliquée.`);
+      continue;
+    }
+    await prisma.tarifProduit.update({
+      where: { id: t.id },
+      data: {
+        primeHT: base.primeHT * m,
+        fg: base.fg * m,
+        taxes: base.taxes * m,
+        donneesSpecifiques: { ...donnees, decomposition: MARQUEUR_DECOMPOSITION_RAF_LIVREURS } as Prisma.InputJsonObject,
+      },
+    });
+    lignes++;
+  }
+  if (lignes > 0) console.log(`[seed] RAF Livreurs/MotoTaxis : décomposition de la prime appliquée à ${lignes} formule(s).`);
+}
+
 async function releverCapitalDecesRaf() {
   const produits = await prisma.produit.findMany({
     where: { code: { in: ["relaxaccidents_fraismedicaux", "relaxaccidents_fraismedicaux_livreurs"] } },
@@ -1153,6 +1196,7 @@ async function main() {
   await appliquerGarantiesRafParFormule();
   await releverCapitalDecesRaf();
   await creerDureesRaf();
+  await appliquerDecompositionRafLivreurs();
   await seedPartenaireSouscriptionDirecte();
   await seedTarificationImf();
   await corrigerCommissionsImf();
