@@ -244,6 +244,25 @@ function dureeContratRafMois(produitCode?: string): number {
   return produitCode === "relaxaccidents_fraismedicaux_livreurs" ? 1 : 2;
 }
 
+// Durée au choix (grand public, 2026-12-10) : 2, 6 ou 12 mois. Chaque durée est une ligne de
+// barème à part (« 1000 » = 2 mois, « 1000_6m », « 1000_12m »), qui porte `dureeMois` ; le
+// serveur (paiementWave.ts::dureeFormuleMois) fait foi pour la date de fin.
+const DUREES_RAF = [
+  { mois: 2, libelle: "2 mois" },
+  { mois: 6, libelle: "6 mois" },
+  { mois: 12, libelle: "12 mois (1 an)" },
+];
+
+/** Formule de base (« 1000 ») d'une formule RelaxAccidents Frais Médicaux, quelle que soit sa durée. */
+function formuleBaseRaf(libelleVariante: string | null | undefined): string {
+  return (libelleVariante ?? "").split("_")[0];
+}
+
+/** Durée (mois) d'une ligne de barème RelaxAccidents Frais Médicaux. */
+function dureeFormuleRaf(t: TarifFormule | undefined, produitCode?: string): number {
+  return t?.donneesSpecifiques?.dureeMois ?? dureeContratRafMois(produitCode);
+}
+
 function isRelaxVoyage(p?: string): p is "relaxvoyage" {
   return p === "relaxvoyage";
 }
@@ -439,7 +458,14 @@ interface TarifFormule {
   // RelaxVoyage — { fraisSante?: number; bagages?: string } ; Assurances Santé
   // — { tauxPriseEnCharge: number } (70 ou 80 %).
   // RelaxAccidents Frais Médicaux — { capitalDeces: number } (Décès inclus dans la formule).
-  donneesSpecifiques?: { fraisSante?: number; bagages?: string; tauxPriseEnCharge?: number; capitalDeces?: number } | null;
+  // RelaxAccidents Frais Médicaux grand public : `dureeMois` (6 ou 12) sur les formules de plus de 2 mois.
+  donneesSpecifiques?: {
+    fraisSante?: number;
+    bagages?: string;
+    tauxPriseEnCharge?: number;
+    capitalDeces?: number;
+    dureeMois?: number;
+  } | null;
 }
 
 type Step =
@@ -3412,8 +3438,8 @@ export default function Souscription() {
       } else {
         l.push({ label: "Non livreur", valeur: oui(declarePasLivreur) });
       }
-      l.push({ label: "Périodicité du contrat", valeur: `${dureeContratRafMois(p)} mois` });
       const formuleRaf = tarifsFormule.find((t) => t.libelleVariante === selectedFormule);
+      l.push({ label: "Périodicité du contrat", valeur: `${dureeFormuleRaf(formuleRaf, p)} mois` });
       if (formuleRaf) l.push({ label: "Frais médicaux", valeur: fcfa(formuleRaf.capitalGaranti) });
       if (formuleRaf?.donneesSpecifiques?.capitalDeces) {
         l.push({ label: "Décès", valeur: fcfa(formuleRaf.donneesSpecifiques.capitalDeces) });
@@ -4662,16 +4688,33 @@ export default function Souscription() {
                     Choisissez votre formule
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    {tarifsFormule.map((t) => (
+                    {/* RelaxAccidents Frais Médicaux : une carte par formule de base (1 000 / 500 F) ;
+                        la durée se choisit juste en dessous. */}
+                    {tarifsFormule
+                      .filter((t) => !isRelaxAccidentsFraisMedicaux(qrInfo?.produit) || !t.donneesSpecifiques?.dureeMois)
+                      .map((t) => (
                       <TarifCard
                         key={t.id}
                         prime={t.prime}
                         capitalGaranti={t.capitalGaranti}
-                        selected={selectedFormule === t.libelleVariante}
-                        onSelect={() => setSelectedFormule(t.libelleVariante)}
+                        selected={
+                          isRelaxAccidentsFraisMedicaux(qrInfo?.produit)
+                            ? formuleBaseRaf(selectedFormule) === t.libelleVariante
+                            : selectedFormule === t.libelleVariante
+                        }
+                        onSelect={() => {
+                          if (!isRelaxAccidentsFraisMedicaux(qrInfo?.produit)) return setSelectedFormule(t.libelleVariante);
+                          // Changer de formule garde la durée déjà cochée.
+                          const duree = tarifsFormule.find((x) => x.libelleVariante === selectedFormule)?.donneesSpecifiques?.dureeMois;
+                          const memeDuree = tarifsFormule.find(
+                            (x) => formuleBaseRaf(x.libelleVariante) === t.libelleVariante && x.donneesSpecifiques?.dureeMois === duree
+                          );
+                          setSelectedFormule((memeDuree ?? t).libelleVariante);
+                        }}
                         masquerCapitalGaranti={qrInfo?.produit === "relaxvoyage"}
                         periodicite={
-                          isRelaxAccidentsFraisMedicaux(qrInfo?.produit)
+                          isRelaxAccidentsFraisMedicaux(qrInfo?.produit) &&
+                          !tarifsFormule.some((x) => x.donneesSpecifiques?.dureeMois)
                             ? `${dureeContratRafMois(qrInfo?.produit)} mois`
                             : undefined
                         }
@@ -4681,6 +4724,106 @@ export default function Souscription() {
                       />
                     ))}
                   </div>
+
+                  {/* Durée du contrat : grand public 2, 6 ou 12 mois (cases à cocher) ;
+                      Livreurs/MotoTaxis 1 à 12 mois (curseur, 12 mois = 2 mois offerts).
+                      La prime de la durée choisie s'affiche juste en dessous. */}
+                  {isRelaxAccidentsFraisMedicaux(qrInfo?.produit) &&
+                    tarifsFormule.some((x) => x.donneesSpecifiques?.dureeMois) && (() => {
+                      const base = formuleBaseRaf(selectedFormule);
+                      const ligneDuree = (mois: number) =>
+                        tarifsFormule.find(
+                          (x) => formuleBaseRaf(x.libelleVariante) === base && dureeFormuleRaf(x, qrInfo?.produit) === mois
+                        );
+                      const choisie = tarifsFormule.find((x) => x.libelleVariante === selectedFormule);
+                      const dureeChoisie = dureeFormuleRaf(choisie, qrInfo?.produit);
+                      return (
+                        <div style={{ marginTop: 18 }}>
+                          <div style={{ fontWeight: 700, fontSize: 14, color: "#5b6b80", marginBottom: 10 }}>
+                            Choisissez la durée de votre contrat
+                          </div>
+                          {isRafLivreurs(qrInfo?.produit) ? (
+                            <div>
+                              <input
+                                type="range"
+                                min={1}
+                                max={12}
+                                step={1}
+                                value={dureeChoisie}
+                                aria-label="Durée du contrat en mois"
+                                onChange={(e) => {
+                                  const ligne = ligneDuree(Number(e.target.value));
+                                  if (ligne) setSelectedFormule(ligne.libelleVariante);
+                                }}
+                                style={{ width: "100%", accentColor: "var(--sim-primary)" }}
+                              />
+                              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#5b6b80" }}>
+                                <span>1 mois</span>
+                                <strong style={{ color: "var(--sim-primary)", fontSize: 14 }}>
+                                  {dureeChoisie === 12 ? "12 mois (1 an)" : `${dureeChoisie} mois`}
+                                </strong>
+                                <span>12 mois</span>
+                              </div>
+                            </div>
+                          ) : (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                            {DUREES_RAF.map((d) => {
+                              const ligne = ligneDuree(d.mois);
+                              if (!ligne) return null;
+                              const coche = dureeChoisie === d.mois;
+                              return (
+                                <label
+                                  key={d.mois}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 12,
+                                    padding: "12px 16px",
+                                    border: `2px solid ${coche ? "var(--sim-primary)" : "var(--border-strong)"}`,
+                                    borderRadius: 12,
+                                    background: coche ? "var(--sim-primary-50)" : "#fff",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={coche}
+                                    onChange={() => setSelectedFormule(ligne.libelleVariante)}
+                                    style={{ width: 20, height: 20, accentColor: "var(--sim-primary)", flexShrink: 0 }}
+                                  />
+                                  <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>{d.libelle}</span>
+                                  <strong style={{ color: "var(--sim-primary)", fontSize: 15 }}>{fcfa(ligne.prime)}</strong>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          )}
+                          {choisie && (
+                            <div
+                              style={{
+                                marginTop: 12,
+                                padding: "14px 18px",
+                                borderRadius: 12,
+                                background: "var(--sim-primary, #004b9c)",
+                                color: "#fff",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 12,
+                              }}
+                            >
+                              <span style={{ fontSize: 14 }}>
+                                Nouvelle prime · {dureeChoisie === 12 ? "12 mois (1 an)" : `${dureeChoisie} mois`}
+                                {isRafLivreurs(qrInfo?.produit) && dureeChoisie === 12 && (
+                                  <span style={{ display: "block", fontSize: 12, opacity: 0.9 }}>2 mois offerts</span>
+                                )}
+                              </span>
+                              <strong style={{ fontSize: 20 }}>{fcfa(choisie.prime)}</strong>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                   {/* Garanties de la formule sélectionnée — RelaxVoyage
                       uniquement (Décès/IPT/Frais de Santé/Bagages varient
@@ -6563,7 +6706,14 @@ export default function Souscription() {
                   <div style={{ color: "#5b6b80", fontSize: 14, marginBottom: 20 }}>
                     Votre assurance RelaxAccidents Frais Médicaux
                     {isRafLivreurs(qrInfo?.produit) ? " Livreurs/MotoTaxis" : ""} est activée pour{" "}
-                    <strong>{dureeContratRafMois(qrInfo?.produit)} mois</strong>.
+                    <strong>
+                      {dureeFormuleRaf(
+                        tarifsFormule.find((t) => t.libelleVariante === selectedFormule),
+                        qrInfo?.produit
+                      )}{" "}
+                      mois
+                    </strong>
+                    .
                   </div>
                   {result?.numeroPolice && (
                     <div

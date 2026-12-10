@@ -3,6 +3,7 @@ import type { Carte, Document, Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
 import { lienClientRelax, messageCarteDisponible, sendSMS } from "./notify.js";
 import { estProduitOrange } from "./partnerOrangeProducts.js";
+import { multiplicateurDureeRaf } from "./garantieDecesFraisMedicaux.js";
 
 // =====================================================================
 // Intégration NOVELIA (carte de prise en charge) — deux appels :
@@ -81,7 +82,10 @@ function cleFormuleNovelia(
   // n'appartient pas à la formule (voir OPTIONS_DECES_FRAIS_MEDICAUX).
   const option = (s.donneesSpecifiques as { optionDeces?: { prime?: unknown } } | null)?.optionDeces?.prime;
   const primeOption = typeof option === "number" ? option : 0;
-  return String(s.montantPrime - primeOption);
+  // Formule de 6 ou 12 mois (2026-12-10) : mêmes garanties, donc même code d'offre que sa
+  // formule de base (3 000 F sur 6 mois → « 1000 »).
+  const duree = (s.donneesSpecifiques as { dureeMois?: unknown } | null)?.dureeMois;
+  return String((s.montantPrime - primeOption) / multiplicateurDureeRaf(produitCode, duree));
 }
 
 /**

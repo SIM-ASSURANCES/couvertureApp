@@ -66,7 +66,7 @@ import { renderFactureHtml } from "../services/factureHtml.js";
 import { htmlToPdf } from "../services/pdf.js";
 import { normaliserTelephone, resoudreOuCreerClient } from "../services/clients.js";
 import { aGarantieDeces, avecBeneficiaire, beneficiaireAStocker } from "../services/beneficiaireDeces.js";
-import { capitalDecesDuTarif, estProduitRaf } from "../services/garantieDecesFraisMedicaux.js";
+import { capitalDecesDuTarif, dureeMoisDuTarif, estProduitRaf } from "../services/garantieDecesFraisMedicaux.js";
 import { refusSiCumulRelaxAccidents } from "../services/cumulRelaxAccidents.js";
 import { calculerCotation, ErreurCotation, garantiesCotation, type ProduitCotation, type ResultatCotation } from "../services/cotations.js";
 import { construireDonneesSpecifiques, primeNetteDuDevis, resultatAStocker } from "../services/donneesSouscription.js";
@@ -852,6 +852,8 @@ partnerApiRouter.post(
     }
     // Capital Décès de la formule, lu sur la ligne de barème et figé sur la souscription.
     const capitalDeces = estProduitRaf(produit.code) ? capitalDecesDuTarif(tarif) : null;
+    // Formule de 6 ou 12 mois (grand public) : durée figée sur la souscription.
+    const dureeMois = estProduitRaf(produit.code) ? dureeMoisDuTarif(tarif) : null;
 
     // Le montant est recalculé ici depuis le tarif en base, jamais transmis.
     const prime = tarif.prime * nombrePeriodes;
@@ -860,10 +862,11 @@ partnerApiRouter.post(
     const montantAReverser = prime - commissionApi;
 
     const donneesSpecifiques = avecBeneficiaire(
-      data.signature || capitalDeces
+      data.signature || capitalDeces || dureeMois
         ? {
             signature: data.signature ?? null,
             ...(capitalDeces ? { garantieDeces: { capital: capitalDeces } } : {}),
+            ...(dureeMois ? { dureeMois } : {}),
           }
         : undefined,
       beneficiaireAStocker(

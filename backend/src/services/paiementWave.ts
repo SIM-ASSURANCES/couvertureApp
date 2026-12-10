@@ -7,6 +7,7 @@ import { DUREE_CONTRAT_SANTE_MOIS, estProduitSante, paiementBloqueParValidation 
 import { cycleDeSouscription, estProduitDommagesAvecPeriodicite } from "./periodiciteDommages.js";
 import { appliquerFormuleRenouvellement } from "./renouvellementFormule.js";
 import { dureeAccidentsOrangeMois, dureeIncendieOrangeMois, estProduitOrange, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
+import { dureeContratRafMois } from "./garantieDecesFraisMedicaux.js";
 import type { Paiement } from "@prisma/client";
 
 /**
@@ -51,8 +52,11 @@ function dureeFormuleMois(produitCode: string, donneesSpecifiques: unknown): num
     if (cycle === "mensuel") return 1;
     if (cycle === "annuel") return 12;
   }
-  if (produitCode === "relaxaccidents_fraismedicaux") return 2;
-  if (produitCode === "relaxaccidents_fraismedicaux_livreurs") return 1;
+  // Durée choisie à la souscription ou au renouvellement (2026-12-10 : 2, 6 ou 12 mois grand public,
+  // 1 à 12 mois Livreurs/MotoTaxis), figée sur la souscription ; sinon 2 mois / 1 mois comme avant.
+  if (produitCode === "relaxaccidents_fraismedicaux" || produitCode === "relaxaccidents_fraismedicaux_livreurs") {
+    return dureeContratRafMois(produitCode, donneesSpecifiques);
+  }
   if (produitCode === PRODUITS_API_ORANGE.ACCIDENTS) {
     return dureeAccidentsOrangeMois((donneesSpecifiques as { profession?: unknown } | null)?.profession);
   }

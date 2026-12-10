@@ -33,6 +33,8 @@ export interface ChampsSouscripteur extends ChampsDommages {
 /** Garantie Décès chiffrée par un devis RelaxAccidents Frais Médicaux (voir ResultatCotation.resultat). */
 export interface ResultatDevisDeces {
   capitalDeces?: number | null;
+  // Formule de 6 ou 12 mois (RelaxAccidents Frais Médicaux grand public, 2026-12-10).
+  dureeMois?: number | null;
   // Devis d'avant le 2026-10-30 : option Décès facultative, honorée telle que chiffrée.
   optionDeces?: { prime: number; capital: number; dureeMois: number } | null;
 }
@@ -60,6 +62,7 @@ export function construireDonneesSpecifiques(
       // Garantie Décès incluse dans la formule chiffrée par le devis (2026-10-30), ou, pour un
       // devis plus ancien, l'option Décès facultative qu'il avait chiffrée.
       ...(resultatDevis.capitalDeces ? { garantieDeces: { capital: resultatDevis.capitalDeces } } : {}),
+      ...(resultatDevis.dureeMois ? { dureeMois: resultatDevis.dureeMois } : {}),
       ...(resultatDevis.optionDeces
         ? { ...(code === "relaxaccidents_fraismedicaux" ? { declarePasLivreur: true } : {}), optionDeces: resultatDevis.optionDeces }
         : {}),

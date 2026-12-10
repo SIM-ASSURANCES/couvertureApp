@@ -7,7 +7,7 @@ import { emettreFacture } from "./services/facture.js";
 import { attribuerIdentifiantsEnAttente } from "./services/identifiantsPartenaires.js";
 import { COMPOSITION_SANTE, FORMULES_SANTE, PRODUITS_SANTE, SOUS_BRANCHE_SANTE } from "./services/assurancesSante.js";
 import { cycleDeSouscription } from "./services/periodiciteDommages.js";
-import { ANCIEN_DECES_RAF_PAR_FORMULE, GARANTIES_RAF_PAR_FORMULE } from "./services/garantieDecesFraisMedicaux.js";
+import { ANCIEN_DECES_RAF_PAR_FORMULE, DUREES_RAF, GARANTIES_RAF_PAR_FORMULE } from "./services/garantieDecesFraisMedicaux.js";
 const prisma = new PrismaClient();
 
 async function seedSuperAdmin() {
@@ -357,7 +357,11 @@ async function seedCatalogueAssurancesAccidentsDommages() {
   // `updateMany` (et non `update`) : ne lève pas si RelaxVoyage n'existe pas
   // encore (base neuve) — il est upserté quelques lignes plus bas avec ordre 3.
   await prisma.produit.updateMany({ where: { code: "relaxvoyage" }, data: { ordre: 3 } });
-  const rafTarifs = await prisma.tarifProduit.findMany({ where: { produitId: raf.id } });
+  // Formules de base seulement : les durées (« 1000_6m »…) ont leurs propres prix par produit
+  // (voir creerDureesRaf), les recopier donnerait au produit Livreurs ceux du grand public.
+  const rafTarifs = (await prisma.tarifProduit.findMany({ where: { produitId: raf.id } })).filter(
+    (t) => !(t.libelleVariante ?? "").includes("_")
+  );
   for (const t of rafTarifs) {
     await prisma.tarifProduit.upsert({
       where: {
@@ -939,6 +943,49 @@ async function appliquerGarantiesRafParFormule() {
  * capital de la formule 1 000 F mais le nouveau de la formule 500 F). Les souscriptions déjà
  * enregistrées gardent le capital figé à leur vente.
  */
+/**
+ * RelaxAccidents Frais Médicaux (2026-12-10) : une ligne de barème par durée proposée (voir
+ * DUREES_RAF — grand public 6 et 12 mois, Livreurs/MotoTaxis 2 à 12 mois), recopiée depuis chaque
+ * formule de base (« 1000 », « 500 ») — prime, prime nette, accessoires, taxes et commission ×
+ * multiplicateur de la durée ; mêmes garanties. Création seulement : un admin peut ensuite modifier
+ * ces lignes dans l'écran des tarifs sans qu'un redémarrage les écrase.
+ */
+async function creerDureesRaf() {
+  let lignes = 0;
+  for (const [code, durees] of Object.entries(DUREES_RAF)) {
+  const produit = await prisma.produit.findUnique({ where: { code }, select: { id: true } });
+  if (!produit) continue;
+  const bases = await prisma.tarifProduit.findMany({ where: { produitId: produit.id, libelleVariante: { in: ["1000", "500"] } } });
+  for (const base of bases) {
+    for (const { mois, multiplicateur: m } of durees) {
+      if (m === 1) continue;
+      const libelleVariante = `${base.libelleVariante}_${mois}m`;
+      const existe = await prisma.tarifProduit.findUnique({
+        where: { produitId_libelleVariante: { produitId: produit.id, libelleVariante } },
+        select: { id: true },
+      });
+      if (existe) continue;
+      const fois = (v: number | null) => (v == null ? null : Math.round(v * m * 100) / 100);
+      await prisma.tarifProduit.create({
+        data: {
+          produitId: produit.id,
+          libelleVariante,
+          prime: base.prime * m,
+          primeHT: fois(base.primeHT),
+          fg: fois(base.fg),
+          taxes: fois(base.taxes),
+          commission: fois(base.commission) ?? 0,
+          capitalGaranti: base.capitalGaranti,
+          donneesSpecifiques: { ...((base.donneesSpecifiques ?? {}) as object), dureeMois: mois },
+        },
+      });
+      lignes++;
+    }
+  }
+  }
+  if (lignes > 0) console.log(`[seed] RelaxAccidents Frais Médicaux : ${lignes} formule(s) de durée créée(s).`);
+}
+
 async function releverCapitalDecesRaf() {
   const produits = await prisma.produit.findMany({
     where: { code: { in: ["relaxaccidents_fraismedicaux", "relaxaccidents_fraismedicaux_livreurs"] } },
@@ -1105,6 +1152,7 @@ async function main() {
   await corrigerLibelleRafLivreurs();
   await appliquerGarantiesRafParFormule();
   await releverCapitalDecesRaf();
+  await creerDureesRaf();
   await seedPartenaireSouscriptionDirecte();
   await seedTarificationImf();
   await corrigerCommissionsImf();

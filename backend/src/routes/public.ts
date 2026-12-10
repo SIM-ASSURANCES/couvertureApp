@@ -60,7 +60,7 @@ import {
 import { refusSiEspaceClientExistant } from "../services/accesClient.js";
 import { refusSiCumulRelaxAccidents } from "../services/cumulRelaxAccidents.js";
 import { marqueSansPaiement, partenaireSansPaiement } from "../services/paiementDesactive.js";
-import { capitalDecesDuTarif, estProduitRaf, MESSAGE_OPTION_DECES_SUPPRIMEE } from "../services/garantieDecesFraisMedicaux.js";
+import { capitalDecesDuTarif, dureeMoisDuTarif, estProduitRaf, MESSAGE_OPTION_DECES_SUPPRIMEE } from "../services/garantieDecesFraisMedicaux.js";
 import { aGarantieDeces, avecBeneficiaire, beneficiaireAStocker, beneficiaireRequisPourDevis, champsBeneficiaire, verifierBeneficiaire } from "../services/beneficiaireDeces.js";
 import { appliquerPeriodicite, cycleDommagesSchema, detailMensuelTarifFixe, primeMensuelle } from "../services/periodiciteDommages.js";
 import { resoudreOuCreerClient } from "../services/clients.js";
@@ -2467,6 +2467,8 @@ publicRouter.post(
     // RelaxAccidents Frais Médicaux : le capital Décès est inclus dans la formule (lu sur la
     // ligne de barème) et figé sur la souscription, sans aucun supplément.
     const capitalDeces = estProduitRaf(code) ? capitalDecesDuTarif(tarif) : null;
+    // Durée choisie (6 ou 12 mois, grand public) : portée par la ligne de barème, figée sur la souscription.
+    const dureeMois = estProduitRaf(code) ? dureeMoisDuTarif(tarif) : null;
     const surchargeDeplacement = relaxAccidentsGenerale
       ? surchargeMoyenDeplacementRelaxAccidentsGenerale(data.moyenDeplacement, relaxAccidentsGenerale.cycle)
       : 0;
@@ -2560,10 +2562,11 @@ publicRouter.post(
                 // la validation (le client n'est plus devant le formulaire).
                 qrToken: data.qrToken,
               }
-            : data.signature || capitalDeces
+            : data.signature || capitalDeces || dureeMois
             ? {
                 signature: data.signature ?? null,
                 ...(capitalDeces ? { garantieDeces: { capital: capitalDeces } } : {}),
+                ...(dureeMois ? { dureeMois } : {}),
               }
             : undefined,
           beneficiaireAStocker(data, exigeBeneficiaire)

@@ -265,7 +265,7 @@ interface LigneBareme {
   libelleVariante: string | null;
   prime: number;
   capitalGaranti: number;
-  donneesSpecifiques?: { tauxPriseEnCharge?: number; capitalDeces?: number } | null;
+  donneesSpecifiques?: { tauxPriseEnCharge?: number; capitalDeces?: number; dureeMois?: number } | null;
 }
 
 /** Barème public d'un produit (formules et primes), pour proposer le choix de la formule. */
@@ -302,7 +302,9 @@ function ChampFormule({
     const taux = l.donneesSpecifiques?.tauxPriseEnCharge;
     if (produitCode.startsWith("relaxaccidents_fraismedicaux")) {
       const deces = l.donneesSpecifiques?.capitalDeces;
-      return `${fcfa(l.prime)} — frais médicaux ${fcfa(l.capitalGaranti)}${deces ? ` · décès ${fcfa(deces)}` : ""}`;
+      // Formules de 6 et 12 mois (grand public, 2026-12-10) ; les autres durent 2 mois (1 mois Livreurs).
+      const duree = l.donneesSpecifiques?.dureeMois ?? (produitCode === "relaxaccidents_fraismedicaux" ? 2 : 1);
+      return `${fcfa(l.prime)} · ${duree} mois — frais médicaux ${fcfa(l.capitalGaranti)}${deces ? ` · décès ${fcfa(deces)}` : ""}`;
     }
     if (taux != null) return `${l.libelleVariante} — ${fcfa(l.prime)} (prise en charge ${taux} %)`;
     return `${l.libelleVariante ?? ""} — ${fcfa(l.prime)}`;

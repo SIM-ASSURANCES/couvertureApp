@@ -31,7 +31,7 @@ import { calculerSecurMoto, type SecurMotoInput, type AgeMoto } from "./securMot
 import { calculerSecurpro, messageCapitalRefuse, type SecurproInput } from "./tarificationImf.js";
 import { DDE_CAPITAUX, DE_CAPITAUX, BDG_CAPITAUX, VOL_CAISSE_CAPITAUX, capitalDansListe } from "./capitauxDommages.js";
 import { appliquerPeriodicite, cycleDommagesSchema, detailMensuelTarifFixe, libellePeriodicite } from "./periodiciteDommages.js";
-import { capitalDecesDuTarif } from "./garantieDecesFraisMedicaux.js";
+import { capitalDecesDuTarif, dureeMoisDuTarif } from "./garantieDecesFraisMedicaux.js";
 import { GARANTIES_RELAX_MOTO_AUTO } from "./contractHtml.js";
 import { COMPOSITION_SANTE, GARANTIES_SANTE, PRODUITS_SANTE, tauxPriseEnChargeDuTarif } from "./assurancesSante.js";
 
@@ -207,12 +207,14 @@ export async function calculerCotation(produitCode: ProduitCotation, entreesBrut
     if (!tarif) throw new ErreurCotation("Formule indisponible pour ce produit.");
     // Le capital Décès est inclus dans la formule (lu sur la ligne de barème) : aucun supplément.
     const capitalDeces = capitalDecesDuTarif(tarif);
+    // Formule de 6 ou 12 mois (grand public, 2026-12-10) ; sinon la durée par défaut du produit.
+    const dureeMois = dureeMoisDuTarif(tarif);
     return {
       entrees: e,
-      resultat: { formule: e.formule, tarifBase: tarif.prime, capitalDeces },
+      resultat: { formule: e.formule, tarifBase: tarif.prime, capitalDeces, ...(dureeMois ? { dureeMois } : {}) },
       primeTTC: tarif.prime,
       capitalGaranti: tarif.capitalGaranti,
-      libelleFormule: `Formule ${tarif.prime.toLocaleString("fr-FR")} FCFA`,
+      libelleFormule: `Formule ${tarif.prime.toLocaleString("fr-FR")} FCFA${dureeMois ? ` · ${dureeMois} mois` : ""}`,
     };
   }
 

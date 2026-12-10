@@ -10,9 +10,9 @@
 // et n'est appliquée à la souscription qu'À LA CONFIRMATION du paiement (paiementWave.ts) : un
 // renouvellement abandonné ne change rien au contrat en cours.
 
-import type { Souscription } from "@prisma/client";
+import type { Prisma, Souscription } from "@prisma/client";
 import { prisma } from "../db.js";
-import { capitalDecesDuTarif, estProduitRaf } from "./garantieDecesFraisMedicaux.js";
+import { capitalDecesDuTarif, DUREES_RAF, dureeContratRafMois, dureeMoisDuTarif, estProduitRaf } from "./garantieDecesFraisMedicaux.js";
 import { dureeIncendieOrangeDeFormule, libelleDureeMois, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 
 type SouscriptionAvecProduit = Souscription & { produit: { code: string } };
@@ -63,19 +63,33 @@ export async function optionsRenouvellement(
   }
 
   if (estProduitRaf(s.produit.code)) {
+    // Durées proposées au renouvellement : la formule de base, 6 mois, 1 an et la durée en cours —
+    // pas les 12 crans du curseur Livreurs/MotoTaxis.
+    const dureeBase = DUREES_RAF[s.produit.code]?.[0]?.mois;
+    const dureesProposees = new Set([dureeBase, 6, 12, dureeContratRafMois(s.produit.code, s.donneesSpecifiques)]);
     const options = tarifs
-      .filter((t) => t.libelleVariante)
+      .filter((t) => t.libelleVariante && dureesProposees.has(dureeMoisDuTarif(t) ?? dureeBase))
       .map((t) => {
         const deces = capitalDecesDuTarif(t);
+        const duree = dureeMoisDuTarif(t);
         return {
           formule: t.libelleVariante!,
-          libelle: fcfa(t.prime),
+          libelle: duree ? `${fcfa(t.prime)} · ${duree} mois` : fcfa(t.prime),
           montant: t.prime,
-          details: [`Frais médicaux : ${fcfa(t.capitalGaranti)}`, ...(deces ? [`Décès : ${fcfa(deces)}`] : [])],
+          details: [
+            `Frais médicaux : ${fcfa(t.capitalGaranti)}`,
+            ...(deces ? [`Décès : ${fcfa(deces)}`] : []),
+            ...(duree ? [`Prolonge votre couverture de ${duree} mois`] : []),
+          ],
         };
       });
     // Contrat d'avant le 2026-10-30 : sa prime pouvait inclure l'ancienne option Décès — formule = prix de base le plus proche en dessous.
-    const actuelle = tarifs.find((t) => t.prime === s.montantPrime) ?? tarifs.find((t) => t.prime < s.montantPrime) ?? null;
+    // Même prime ET même durée : chez Livreurs/MotoTaxis, 5 000 F est à la fois 500 F × 12 mois et 1 000 F × 5 mois.
+    const dureeActuelle = dureeContratRafMois(s.produit.code, s.donneesSpecifiques);
+    const actuelle =
+      tarifs.find((t) => t.prime === s.montantPrime && (dureeMoisDuTarif(t) ?? dureeBase) === dureeActuelle) ??
+      tarifs.find((t) => t.prime < s.montantPrime && !dureeMoisDuTarif(t)) ??
+      null;
     return { options, formuleActuelle: actuelle?.libelleVariante ?? null };
   }
 
@@ -130,12 +144,19 @@ export async function appliquerFormuleRenouvellement(
     // L'ancienne option Décès (contrats d'avant le 2026-10-30) ne se reconduit pas : le Décès est inclus dans la formule.
     const { optionDeces: _ancienneOption, ...reste } = (s.donneesSpecifiques ?? {}) as Record<string, unknown>;
     const capitalDeces = capitalDecesDuTarif(tarif);
+    // Durée de la formule choisie (6 ou 12 mois) ; sans durée propre, celle du produit (dureeMois retiré).
+    const { dureeMois: _ancienneDuree, ...sansDuree } = reste;
+    const dureeMois = dureeMoisDuTarif(tarif);
     await prisma.souscription.update({
       where: { id: s.id },
       data: {
         capitalGaranti: tarif.capitalGaranti,
         montantPrime: tarif.prime,
-        donneesSpecifiques: { ...reste, ...(capitalDeces ? { garantieDeces: { capital: capitalDeces } } : {}) },
+        donneesSpecifiques: {
+          ...sansDuree,
+          ...(capitalDeces ? { garantieDeces: { capital: capitalDeces } } : {}),
+          ...(dureeMois ? { dureeMois } : {}),
+        } as Prisma.InputJsonObject,
       },
     });
     return { changee };

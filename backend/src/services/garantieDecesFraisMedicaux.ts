@@ -42,6 +42,44 @@ export function capitalDecesDuTarif(tarif: { donneesSpecifiques: unknown }): num
   return typeof c === "number" && c > 0 ? c : null;
 }
 
+// Durée au choix pour RelaxAccidents Frais Médicaux (2026-12-10). Chaque durée est une ligne de
+// barème à part (formule de base « 1000 », puis « 1000_6m », « 1000_12m »…) qui porte `dureeMois`,
+// pour que facture, commission et statistiques retrouvent la prime comme pour toute formule. Les
+// garanties (frais médicaux, Décès) ne changent pas avec la durée.
+//   - Grand public : 2, 6 ou 12 mois → prime de base ×1, ×3, ×5 (1 000 / 3 000 / 5 000).
+//   - Livreurs/MotoTaxis : curseur de 1 à 12 mois → prime mensuelle × nombre de mois, sauf 12 mois
+//     = ×10 (deux mois offerts : 500 F → 5 000 F l'année).
+// La première durée (multiplicateur 1) est la formule de base, sans suffixe.
+export const DUREES_RAF: Record<string, readonly { mois: number; multiplicateur: number }[]> = {
+  relaxaccidents_fraismedicaux: [
+    { mois: 2, multiplicateur: 1 },
+    { mois: 6, multiplicateur: 3 },
+    { mois: 12, multiplicateur: 5 },
+  ],
+  relaxaccidents_fraismedicaux_livreurs: Array.from({ length: 12 }, (_, i) => ({
+    mois: i + 1,
+    multiplicateur: i + 1 === 12 ? 10 : i + 1,
+  })),
+};
+
+/** Durée du contrat (mois) : celle figée sur la souscription si elle est proposée, sinon celle de la formule de base. */
+export function dureeContratRafMois(produitCode: string, donneesSpecifiques: unknown): number {
+  const durees = DUREES_RAF[produitCode] ?? [];
+  const d = (donneesSpecifiques as { dureeMois?: unknown } | null)?.dureeMois;
+  return durees.find((x) => x.mois === d)?.mois ?? durees[0]?.mois ?? 2;
+}
+
+/** Durée (mois) portée par la ligne de barème, `null` pour une formule sans durée propre (2 mois). */
+export function dureeMoisDuTarif(tarif: { donneesSpecifiques: unknown }): number | null {
+  const d = (tarif.donneesSpecifiques as { dureeMois?: unknown } | null)?.dureeMois;
+  return typeof d === "number" && d > 0 ? d : null;
+}
+
+/** Multiplicateur de prix d'une durée choisie (1 si inconnue) — sert à retrouver la formule de base. */
+export function multiplicateurDureeRaf(produitCode: string, dureeMois: unknown): number {
+  return DUREES_RAF[produitCode]?.find((d) => d.mois === dureeMois)?.multiplicateur ?? 1;
+}
+
 /** Message renvoyé quand un client d'avant le 2026-10-30 (onglet resté ouvert, APK ≤ 1.12) envoie encore l'option. */
 export const MESSAGE_OPTION_DECES_SUPPRIMEE =
   "L'option Décès n'existe plus : la garantie Décès est incluse dans la formule. Rechargez la page ou mettez à jour l'application.";
