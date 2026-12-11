@@ -38,7 +38,9 @@ export type ProduitCotation =
   | "securmoto";
 
 // Depuis le 2026-10-28, tous les produits ont un devis (prime et garanties connues d'avance
-// comprises). Miroir de backend/src/services/cotations.ts::PRODUITS_COTATION.
+// comprises). Miroir de backend/src/services/cotations.ts::PRODUITS_COTATION, SAUF Santé Solo/Duo/
+// Famille, retirées de la vente le 2026-12-11 (plus de nouveau devis ; les devis existants
+// s'affichent toujours, d'où les codes conservés dans le type ci-dessus).
 export const PRODUITS_COTATION: { code: ProduitCotation; libelle: string }[] = [
   { code: "relaxaccidents", libelle: "RelaxAccidents (générale)" },
   { code: "relaxmoto", libelle: "RelaxMoto" },
@@ -46,9 +48,6 @@ export const PRODUITS_COTATION: { code: ProduitCotation; libelle: string }[] = [
   { code: "relaxaccidents_fraismedicaux", libelle: "RelaxAccidents Frais Médicaux" },
   { code: "relaxaccidents_fraismedicaux_livreurs", libelle: "RelaxAccidents Frais Médicaux Livreurs/MotoTaxis" },
   { code: "relaxvoyage", libelle: "RelaxVoyage" },
-  { code: "sante_solo", libelle: "Assurance Santé Solo" },
-  { code: "sante_duo", libelle: "Assurance Santé Duo" },
-  { code: "sante_famille", libelle: "Assurance Santé Famille" },
   { code: "securhome", libelle: "SecurHome" },
   { code: "securhome_dommages", libelle: "SecurHome+" },
   { code: "securpro_dommages", libelle: "SecurPro" },

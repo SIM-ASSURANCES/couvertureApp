@@ -48,8 +48,9 @@ android {
         // 27 = 2026-12-10 1.26, RelaxAccidents Frais Médicaux : durée 2/6/12 mois, curseur 1–12 mois Livreurs/MotoTaxis,
         // 28 = 2026-12-11 1.27, civilité « M. » par défaut dans les formulaires.
         // 29 = 2026-12-11 1.28, Assurances Santé : demande de groupe (entreprise, association, groupement).
-        versionCode 29
-        versionName "1.28"
+        // 30 = 2026-12-11 1.29, Santé Solo/Duo/Famille retirées : seule la demande de groupe reste.
+        versionCode 30
+        versionName "1.29"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

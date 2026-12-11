@@ -19,6 +19,20 @@ export function estProduitSante(code: string): code is ProduitSante {
   return (PRODUITS_SANTE as readonly string[]).includes(code);
 }
 
+/**
+ * Solo, Duo et Famille retirés de la vente le 2026-12-11 (demande de l'utilisateur : « il faut
+ * supprimer solo, duo et famille ») : seule la demande de groupe (services/santeGroupe.ts) reste
+ * proposée. Ne bloque que les NOUVELLES souscriptions et les nouveaux devis : demandes en cours
+ * (validation, pièces, paiement), contrats, renouvellements et données existantes sont inchangés.
+ * Pour remettre ces offres en vente, faire renvoyer `false` à cette fonction.
+ */
+export function estSanteIndividuelleRetiree(code: string): boolean {
+  return estProduitSante(code);
+}
+
+export const MESSAGE_SANTE_INDIVIDUELLE_RETIREE =
+  "Les offres Santé Solo, Duo et Famille ne sont plus proposées. Les entreprises, associations et groupements peuvent faire une demande d'assurance santé de groupe.";
+
 /** Durée du contrat et de chacun de ses renouvellements (voir paiementWave.ts::dureeFormuleMois). */
 export const DUREE_CONTRAT_SANTE_MOIS = 12;
 

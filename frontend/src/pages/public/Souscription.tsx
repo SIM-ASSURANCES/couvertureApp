@@ -2912,6 +2912,12 @@ export default function Souscription() {
           return;
         }
 
+        // Santé Solo/Duo/Famille retirées de la vente (2026-12-11) : un ancien QR ou lien de
+        // produit mène à la demande de groupe.
+        if (estProduitSante(qr.produit)) {
+          navigate(`/sante/entreprise/${token}`, { replace: true });
+          return;
+        }
         setQrInfo(qr);
         await chargerTarifsProduit(qr.produit);
         setStep("infos");
@@ -4522,20 +4528,31 @@ export default function Souscription() {
                   ← Retour au choix de l'Assurance
                 </button>
               )}
-              {chooserInfo.produits.length > 0 && (
+              {/* Assurances Santé : Solo, Duo et Famille retirés de la vente (2026-12-11) — seule
+                  la demande de groupe (carte ci-dessous) reste proposée. */}
+              {chooserInfo.sousBranche === "ASSURANCES_SANTE" ? (
                 <>
-                  <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>
-                    Choisissez votre produit
-                  </div>
+                  <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>Assurance santé de groupe</div>
                   <div style={{ color: "#5b6b80", fontSize: 13, marginBottom: 16 }}>
-                    Sélectionnez le produit qui vous intéresse pour poursuivre votre souscription.
+                    Entreprise, association ou groupement : faites votre demande, SIM Assurances vous propose une offre adaptée.
                   </div>
-                  {chooserInfo.produits.some((p) => estProduitSante(p.code)) && <MentionOffreSante />}
+                  <MentionOffreSante />
                 </>
+              ) : (
+                chooserInfo.produits.length > 0 && (
+                  <>
+                    <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>
+                      Choisissez votre produit
+                    </div>
+                    <div style={{ color: "#5b6b80", fontSize: 13, marginBottom: 16 }}>
+                      Sélectionnez le produit qui vous intéresse pour poursuivre votre souscription.
+                    </div>
+                  </>
+                )
               )}
               {/* Assurance sans produit au catalogue (ex. Assurances Santé à son
                   lancement) : un message plutôt qu'un écran vide. */}
-              {chooserInfo.produits.length === 0 && (
+              {chooserInfo.produits.length === 0 && chooserInfo.sousBranche !== "ASSURANCES_SANTE" && (
                 <div
                   style={{
                     background: "var(--sim-primary-50, #e6f1fb)",
@@ -4605,7 +4622,7 @@ export default function Souscription() {
                 ))}
                 {/* Assurance santé de groupe (2026-12-11) : entreprise, association, groupement —
                     demande étudiée par SIM Assurances, sans prime ni paiement en ligne. */}
-                {chooserInfo.produits.some((p) => estProduitSante(p.code)) && (
+                {chooserInfo.sousBranche === "ASSURANCES_SANTE" && (
                   <button
                     type="button"
                     onClick={() => navigate(`/sante/entreprise/${token}`)}

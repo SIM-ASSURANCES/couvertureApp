@@ -10,6 +10,7 @@
 // public — voir GET/POST /public/cotations/:token dans routes/public.ts.
 
 import type { Router } from "express";
+import { estSanteIndividuelleRetiree, MESSAGE_SANTE_INDIVIDUELLE_RETIREE } from "../services/assurancesSante.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { asyncHandler } from "../util.js";
@@ -133,6 +134,9 @@ export function registerCotationRoutes(router: Router) {
       const data = creerCotationSchema.parse(req.body);
       if (!estProduitCotation(data.produitCode)) {
         return res.status(400).json({ error: "Produit non pris en charge pour les devis." });
+      }
+      if (estSanteIndividuelleRetiree(data.produitCode)) {
+        return res.status(410).json({ error: MESSAGE_SANTE_INDIVIDUELLE_RETIREE, code: "sante_individuelle_retiree" });
       }
       let calcul;
       try {

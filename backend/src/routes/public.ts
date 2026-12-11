@@ -68,6 +68,8 @@ import { retourPaiementRecent, MESSAGE_LIEN_RETOUR_EXPIRE } from "../services/re
 import {
   PRODUITS_SANTE,
   estProduitSante,
+  estSanteIndividuelleRetiree,
+  MESSAGE_SANTE_INDIVIDUELLE_RETIREE,
   personneAssureeSanteSchema,
   tauxPriseEnChargeDuTarif,
   validerPersonnesAssureesSante,
@@ -301,7 +303,7 @@ export async function construireChooserProduits(
   sousBranche: string,
   partenaire: { id: string; nomCommerce: string }
 ) {
-  const [produits, avecDesactives] = await Promise.all([
+  const [tousProduits, avecDesactives] = await Promise.all([
     prisma.produit.findMany({
       where: { sousBranche, apiOnly: false },
       orderBy: { ordre: "asc" },
@@ -314,6 +316,8 @@ export async function construireChooserProduits(
     }),
   ]);
   const desactivesIds = new Set((avecDesactives?.produitsDesactives ?? []).map((d) => d.id));
+  // Santé Solo/Duo/Famille retirées de la vente : absentes du choix (QR et espace client).
+  const produits = tousProduits.filter((p) => !estSanteIndividuelleRetiree(p.code));
   // Un seul aller-retour DB pour tous les produits de la sous-branche (audit
   // perf 2026-09-11 — remplace un findFirst par produit, exécuté à CHAQUE
   // scan de QR public, point d'entrée le plus fréquenté de toute l'app) :
@@ -2344,6 +2348,9 @@ publicRouter.post(
   asyncHandler(async (req, res) => {
     const code = req.params.produit;
     if (!isProduitFormule(code)) return res.status(404).json({ error: "Produit inconnu" });
+    if (estSanteIndividuelleRetiree(code)) {
+      return res.status(410).json({ error: MESSAGE_SANTE_INDIVIDUELLE_RETIREE, code: "sante_individuelle_retiree" });
+    }
     const data = formuleSchema.parse(req.body);
     if (!data.signature) return res.status(400).json({ error: MESSAGE_SIGNATURE_OBLIGATOIRE, code: "signature_requise" });
 
