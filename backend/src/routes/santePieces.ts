@@ -2,7 +2,11 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { asyncHandler } from "../util.js";
-import { initiateWavePayment } from "../services/notify.js";
+import { initiateWavePayment, sendSMS } from "../services/notify.js";
+import { notifyPartenaire } from "../services/notifications.js";
+import { htmlToPdf } from "../services/pdf.js";
+import { renderQuestionnaireSanteViergeHtml } from "../services/questionnaireSanteHtml.js";
+import { demandeSanteGroupeSchema, LIBELLES_TYPE_ENTITE, messageDemandeSanteGroupeRecue } from "../services/santeGroupe.js";
 import { confirmerEcheance } from "../services/paiementWave.js";
 import { marqueSansPaiement, partenaireSansPaiement } from "../services/paiementDesactive.js";
 import {
@@ -157,5 +161,82 @@ santePiecesRouter.post(
     const wave = await initiateWavePayment(echeance.montant, echeance.id, successUrl, errorUrl);
     await prisma.paiement.update({ where: { id: echeance.id }, data: { waveTransactionId: wave.transactionId } });
     res.json({ checkoutUrl: wave.checkoutUrl, montant: echeance.montant });
+  })
+);
+
+// ---- Assurance Santé de groupe (2026-12-11) : entreprise, association, groupement ----
+
+// Bulletin + questionnaire vierges : identiques pour tous, rendus une seule fois (Chromium est lent).
+let questionnaireViergePdf: Promise<Buffer> | null = null;
+
+/** Questionnaire santé vierge à faire remplir par les membres de l'entité — aucune donnée personnelle. */
+santePiecesRouter.get(
+  "/questionnaire-vierge.pdf",
+  asyncHandler(async (_req, res) => {
+    questionnaireViergePdf ??= htmlToPdf(renderQuestionnaireSanteViergeHtml());
+    let pdf: Buffer;
+    try {
+      pdf = await questionnaireViergePdf;
+    } catch (e) {
+      questionnaireViergePdf = null; // échec ponctuel : on retentera au prochain appel
+      throw e;
+    }
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", 'attachment; filename="questionnaire-sante-SIM-Assurances.pdf"');
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.send(pdf);
+  })
+);
+
+/** Demande d'assurance santé de groupe — enregistrée pour étude, sans paiement. */
+santePiecesRouter.post(
+  "/entreprise",
+  asyncHandler(async (req, res) => {
+    const analyse = demandeSanteGroupeSchema.safeParse(req.body);
+    if (!analyse.success) {
+      return res.status(400).json({ error: analyse.error.issues[0]?.message ?? "Données invalides." });
+    }
+    const d = analyse.data;
+    // QR d'origine (partenaire ou son agent) : attribution de l'apport, comme pour une souscription.
+    const qr = d.qrToken
+      ? await prisma.qrCode.findFirst({ where: { token: d.qrToken, actif: true }, select: { partenaireId: true, agentDistributionId: true } })
+      : null;
+    const demande = await prisma.demandeSanteGroupe.create({
+      data: {
+        partenaireId: qr?.partenaireId ?? null,
+        agentDistributionId: qr?.agentDistributionId ?? null,
+        typeEntite: d.typeEntite,
+        nomEntite: d.nomEntite,
+        domaineActivite: d.domaineActivite,
+        tauxPriseEnCharge: d.tauxPriseEnCharge,
+        dejaAssuree: d.dejaAssuree,
+        // Statistiques et assureur précédent n'ont de sens que pour une entité déjà assurée.
+        assureurPrecedent: d.dejaAssuree ? d.assureurPrecedent || null : null,
+        statistiquesAnterieures: d.dejaAssuree ? d.statistiquesAnterieures || null : null,
+        email: d.email,
+        telephone: d.telephone,
+        nombreFamilles: d.nombreFamilles,
+        nombreSolos: d.nombreSolos,
+        fichiers: d.fichiers.filter((f) => d.dejaAssuree || f.categorie !== "statistiques"),
+      },
+      select: { id: true },
+    });
+
+    // Accusé de réception et alerte au partenaire : jamais bloquants pour la demande enregistrée.
+    try {
+      await sendSMS(d.telephone, messageDemandeSanteGroupeRecue(d.nomEntite));
+    } catch (e) {
+      console.error("[sante-groupe] SMS d'accusé de réception non envoyé :", e);
+    }
+    if (qr) {
+      await notifyPartenaire(
+        qr.partenaireId,
+        "souscription",
+        "Nouvelle demande Santé de groupe",
+        `${LIBELLES_TYPE_ENTITE[d.typeEntite]} ${d.nomEntite} : demande d'assurance santé de groupe (${d.nombreFamilles} famille(s), ${d.nombreSolos} solo(s)) via votre QR code.`,
+        "/partenaire/souscriptions"
+      ).catch((e) => console.error("[sante-groupe] notification partenaire :", e));
+    }
+    res.status(201).json({ id: demande.id });
   })
 );

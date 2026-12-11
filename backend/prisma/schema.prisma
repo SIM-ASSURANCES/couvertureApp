@@ -258,6 +258,9 @@ model Partenaire {
   // super-administrateur de la branche INCENDIE_ACCIDENT.
   apiKeys PartnerApiKey[]
 
+  // Demandes d'assurance santé de groupe (entreprise, association, groupement) reçues via ses QR.
+  demandesSanteGroupe DemandeSanteGroupe[]
+
   // Institution de microfinance rattachée (branche IMF_PARTENAIRES) — un
   // Partenaire porte au plus une Imf. Voir routes/imfPartenaires.ts.
   imf Imf?
@@ -427,44 +430,44 @@ model SouscriptionIncendie {
 }
 
 model SouscriptionAccident {
-  id                   String             @id @default(uuid())
-  partenaireId         String
-  partenaire           Partenaire         @relation(fields: [partenaireId], references: [id], onDelete: Cascade)
+  id                       String             @id @default(uuid())
+  partenaireId             String
+  partenaire               Partenaire         @relation(fields: [partenaireId], references: [id], onDelete: Cascade)
   // Renseigné uniquement si la souscription vient du QR d'un agent de
   // distribution (plutôt que du QR du partenaire lui-même).
-  agentDistributionId  String?
-  agentDistribution    AgentDistribution? @relation(fields: [agentDistributionId], references: [id], onDelete: SetNull)
+  agentDistributionId      String?
+  agentDistribution        AgentDistribution? @relation(fields: [agentDistributionId], references: [id], onDelete: SetNull)
   // Voir SouscriptionIncendie.clientId.
-  clientId             String?
-  client               Client?            @relation("ClientSouscriptionsAccident", fields: [clientId], references: [id], onDelete: SetNull)
-  telephone            String
-  nom                  String
-  prenom               String
-  dateNaissance        DateTime?
+  clientId                 String?
+  client                   Client?            @relation("ClientSouscriptionsAccident", fields: [clientId], references: [id], onDelete: SetNull)
+  telephone                String
+  nom                      String
+  prenom                   String
+  dateNaissance            DateTime?
   // Photo pièce d'identité (CNI/Permis) + selfie (data URL PNG/JPEG) — pour
   // établir la carte virtuelle de prise en charge, après confirmation du paiement.
-  pieceIdentiteUrl     String?
-  selfieUrl            String?
-  montantPrime         Int
-  capitalGaranti       Int                @default(100000)
-  commissionCalculee   Float?
-  waveNumero           String?
-  waveTransactionId    String?
+  pieceIdentiteUrl         String?
+  selfieUrl                String?
+  montantPrime             Int
+  capitalGaranti           Int                @default(100000)
+  commissionCalculee       Float?
+  waveNumero               String?
+  waveTransactionId        String?
   // Voir Paiement.djoganaTransactionId.
-  djoganaTransactionId String?
+  djoganaTransactionId     String?
   // Voir Paiement.orangeMoneyTransactionId.
   orangeMoneyTransactionId String?
-  waveStatut           WaveStatut         @default(en_attente)
-  numeroPolice         String?            @unique
-  dateDebut            DateTime?
-  dateFin              DateTime?
-  statutDossier        StatutDossier      @default(paye_formulaire_attente)
-  formulaireComplement Json?
-  whatsappEnvoyeAt     DateTime?
-  relanceCount         Int                @default(0)
-  signature            String? // data URL PNG, capturée avant le paiement Wave
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  waveStatut               WaveStatut         @default(en_attente)
+  numeroPolice             String?            @unique
+  dateDebut                DateTime?
+  dateFin                  DateTime?
+  statutDossier            StatutDossier      @default(paye_formulaire_attente)
+  formulaireComplement     Json?
+  whatsappEnvoyeAt         DateTime?
+  relanceCount             Int                @default(0)
+  signature                String? // data URL PNG, capturée avant le paiement Wave
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
 
   // --- Renouvellement (2 semaines avant dateFin) ---
   // Un client (nom, dateNaissance) ne peut souscrire qu'une seule fois — voir
@@ -852,7 +855,7 @@ model Souscription {
   // validation, qui mène à la page où le souscripteur dépose ses pièces (CNI
   // recto-verso + photo pour les adultes, extrait de naissance + photo pour
   // les enfants) avant de payer. `null` hors Santé ou avant validation.
-  tokenPiecesSante     String?            @unique
+  tokenPiecesSante     String?      @unique
   piecesSante          PieceSante[]
 
   // Index ajoutés (2026-09-04) pour le Tableau de bord et la page Contrats
@@ -885,31 +888,31 @@ model Souscription {
  * une prime annuelle divisée, voir echeancier.ts.
  */
 model Paiement {
-  id                   String         @id @default(uuid())
-  souscriptionId       String
-  souscription         Souscription   @relation(fields: [souscriptionId], references: [id], onDelete: Cascade)
-  numeroEcheance       Int
-  montant              Int
-  statut               StatutEcheance @default(en_attente)
-  dateEcheance         DateTime
-  datePaiement         DateTime?
-  waveTransactionId    String?
+  id                          String         @id @default(uuid())
+  souscriptionId              String
+  souscription                Souscription   @relation(fields: [souscriptionId], references: [id], onDelete: Cascade)
+  numeroEcheance              Int
+  montant                     Int
+  statut                      StatutEcheance @default(en_attente)
+  dateEcheance                DateTime
+  datePaiement                DateTime?
+  waveTransactionId           String?
   // Référence de paiement Djogana (Peya Pay) — voir services/djogana.ts.
   // Renseigné uniquement si l'échéance a été payée par ce moyen (alternative
   // à Wave, sans redirection : validation par OTP puis débit direct).
-  djoganaTransactionId String?
+  djoganaTransactionId        String?
   // Identifiant de transaction Orange Money (txnid, ex. "MP150709.1341.A00073") — renseigné à la
   // confirmation d'un paiement Orange Money Web Payment (voir services/orangeMoney.ts).
-  orangeMoneyTransactionId String?
+  orangeMoneyTransactionId    String?
   // Paiement de renouvellement (RelaxMoto/Auto : depuis l'espace client ;
   // formule unique : relance admin) plutôt qu'échéance du cycle initial —
   // confirmerEcheance prolonge alors juste dateFin (1 an ou 3 mois selon le
   // produit), sans reproduire la logique de première activation.
-  estRenouvellement    Boolean        @default(false)
+  estRenouvellement           Boolean        @default(false)
   // Formule choisie par le client pour CE renouvellement (RelaxAccidents Frais Médicaux : "1000" /
   // "500" ; RelaxMoto/RelaxAuto : "mensuel" / "annuel") — appliquée à la souscription à la
   // confirmation du paiement (services/renouvellementFormule.ts). null = reconduction à l'identique.
-  formuleRenouvellement String?
+  formuleRenouvellement       String?
   // Renouvellement demandé par l'API partenaire (2026-11-24, routes/partnerApi.ts) — null ailleurs.
   // "peya_pay" : le client paie SIM par Peya pay (code SMS) ; SIM doit alors `commissionApi` au
   // partenaire. "partenaire" : le partenaire encaisse lui-même puis déclare le paiement, et reverse
@@ -922,12 +925,12 @@ model Paiement {
   // confirmation (FAC-AAAA-NNNNNN), jamais réattribué. La période couverte est
   // figée ICI car Souscription.dateFin est écrasée à chaque renouvellement —
   // sans ces deux dates, la facture d'un ancien renouvellement serait fausse.
-  numeroFacture        String?        @unique
-  factureEmiseAt       DateTime?
-  periodeDebut         DateTime?
-  periodeFin           DateTime?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  numeroFacture               String?        @unique
+  factureEmiseAt              DateTime?
+  periodeDebut                DateTime?
+  periodeFin                  DateTime?
+  createdAt                   DateTime       @default(now())
+  updatedAt                   DateTime       @updatedAt
 
   @@unique([souscriptionId, numeroEcheance])
   // GET /relax/echeances (page "Paiements en attente") filtre par statut et
@@ -948,21 +951,21 @@ model Paiement {
  * SouscriptionAccident (même convention que les routes /paiement-djogana/*).
  */
 model TentativeOrangeMoney {
-  id          String   @id @default(cuid())
-  cible       String
-  cibleId     String
-  montant     Int
-  payToken    String?
+  id         String   @id @default(cuid())
+  cible      String
+  cibleId    String
+  montant    Int
+  payToken   String?
   // Secret partagé avec Orange : la notification sur notif_url n'est acceptée que si elle le
   // renvoie (Orange ne signe pas ses notifications).
-  notifToken  String?  @unique
+  notifToken String?  @unique
   // INITIATED | PENDING | SUCCESS | FAILED | EXPIRED (statuts Orange), "ERREUR" si l'initiation a échoué.
-  statut      String   @default("INITIATED")
-  txnid       String?
+  statut     String   @default("INITIATED")
+  txnid      String?
   // Page SIM vers laquelle renvoyer le client après la page Orange (validée : même origine que APP_PUBLIC_URL).
-  retourUrl   String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  retourUrl  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([cible, cibleId])
 }
@@ -973,7 +976,7 @@ model TentativeOrangeMoney {
  * confirmés au même instant ne peuvent pas recevoir le même numéro.
  */
 model CompteurFacture {
-  annee  Int @id
+  annee   Int @id
   dernier Int @default(0)
 }
 
@@ -1692,32 +1695,32 @@ model ConditionsGenerales {
 // =====================================================================
 
 model PartnerApiKey {
-  id             String       @id @default(uuid())
+  id             String             @id @default(uuid())
   partenaireId   String
-  partenaire     Partenaire   @relation(fields: [partenaireId], references: [id], onDelete: Cascade)
+  partenaire     Partenaire         @relation(fields: [partenaireId], references: [id], onDelete: Cascade)
   label          String
   // 16 premiers caractères du secret (ex. "sk_live_a1b2c3d4") — sert à
   // retrouver la ligne sans jamais stocker le secret complet.
-  prefix         String       @unique
+  prefix         String             @unique
   // SHA-256 hex du secret complet. Le secret en clair n'est renvoyé qu'une
   // seule fois, à la création (voir POST /partenaires/:id/api-key).
   hash           String
-  environnement  EnvApiKey    @default(live)
+  environnement  EnvApiKey          @default(live)
   canal          CanalApiPartenaire @default(standard)
   // Portées accordées : "catalogue:read", "souscriptions:write",
   // "souscriptions:read", "documents:read".
   scopes         String[]
   // CIDR autorisés (vide = pas de restriction d'IP).
-  ipAllowlist    String[]     @default([])
-  statut         StatutApiKey @default(active)
+  ipAllowlist    String[]           @default([])
+  statut         StatutApiKey       @default(active)
   // Endpoint HTTPS du partenaire pour les webhooks sortants + secret de
   // signature HMAC (X-SIM-Signature) + liste des événements souscrits.
   webhookUrl     String?
   webhookSecret  String?
-  webhookEvents  String[]     @default([])
+  webhookEvents  String[]           @default([])
   dernierUsageAt DateTime?
   expireAt       DateTime?
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime           @default(now())
   revokedAt      DateTime?
 
   requetes   PartnerApiRequest[]
@@ -1773,4 +1776,36 @@ model PartnerWebhookDelivery {
   livreAt              DateTime?
 
   @@index([statut, prochaineTentativeAt])
+}
+
+// Assurance Santé de groupe (2026-12-11) : demande de devis d'une entité (entreprise, association,
+// groupement) — pas de prime fixe ni de paiement en ligne : SIM Assurances étudie la demande et
+// recontacte l'entité. Fichiers (statistiques de la couverture antérieure, questionnaires santé
+// remplis) en data URL dans `fichiers`, jamais renvoyés dans une liste.
+model DemandeSanteGroupe {
+  id                      String      @id @default(uuid())
+  createdAt               DateTime    @default(now())
+  updatedAt               DateTime    @updatedAt
+  // QR d'origine (partenaire, éventuellement son agent) — null si le QR n'est plus reconnu.
+  partenaireId            String?
+  partenaire              Partenaire? @relation(fields: [partenaireId], references: [id], onDelete: SetNull)
+  agentDistributionId     String?
+  typeEntite              String // entreprise | association | groupement
+  nomEntite               String
+  domaineActivite         String
+  tauxPriseEnCharge       Int // 70 | 80
+  dejaAssuree             Boolean
+  assureurPrecedent       String?
+  statistiquesAnterieures String?
+  email                   String
+  telephone               String
+  nombreFamilles          Int
+  nombreSolos             Int
+  // [{ categorie: "statistiques" | "questionnaire", nom, type, url }]
+  fichiers                Json?
+  statut                  String      @default("nouvelle") // nouvelle | traitee
+  traiteeLe               DateTime?
+  traiteePar              String?
+
+  @@index([createdAt])
 }

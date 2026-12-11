@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { Check, X, Send, Pencil, FileText, Image as ImageIcon } from "lucide-react";
 import CorrectionIdentiteModal from "../../components/CorrectionIdentiteModal";
+import DemandesSanteGroupe from "./DemandesSanteGroupe";
 import { PageHeader, Card, Loader, ErrorBox, Badge, fcfa, fmtDate } from "../../components/ui";
 import { BadgeAssurance } from "../../components/BadgeAssurance";
 import { useFetch } from "../../useFetch";
@@ -330,6 +331,7 @@ function PiecesDeposees({ d }: { d: Demande }) {
 }
 
 export default function DemandesSante() {
+  const [vue, setVue] = useState<"particuliers" | "groupes">("particuliers");
   const [etat, setEtat] = useState<Etat>("a_valider");
   const { data, loading, error, reload } = useFetch<Reponse>(`/assurances-sante/demandes?etat=${etat}`);
   const [enCours, setEnCours] = useState("");
@@ -384,9 +386,30 @@ export default function DemandesSante() {
     <>
       <PageHeader
         title="Demandes Santé"
-        subtitle="Solo, Duo, Famille : chaque demande (fiches et questionnaire médical) est validée ici. La validation envoie au client le lien pour télécharger ses documents, puis il paie par Wave."
+        subtitle={
+          vue === "groupes"
+            ? "Entreprises, associations, groupements : demandes d'assurance santé de groupe, sans paiement en ligne. Recontactez l'entité, puis marquez la demande traitée."
+            : "Solo, Duo, Famille : chaque demande (fiches et questionnaire médical) est validée ici. La validation envoie au client le lien pour télécharger ses documents, puis il paie par Wave."
+        }
       />
 
+      {/* Particuliers (Solo, Duo, Famille) ou entités (assurance santé de groupe, 2026-12-11). */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "20px 0 0" }}>
+        <button className={vue === "particuliers" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setVue("particuliers")}>
+          Particuliers (Solo, Duo, Famille)
+        </button>
+        <button className={vue === "groupes" ? "btn btn-primary" : "btn btn-ghost"} onClick={() => setVue("groupes")}>
+          Entreprises, associations, groupements
+        </button>
+      </div>
+      <hr style={{ border: "none", borderTop: "1px solid var(--border, #e5e7eb)", margin: "14px 0 0" }} />
+
+      {vue === "groupes" ? (
+        <div style={{ marginTop: 16 }}>
+          <DemandesSanteGroupe notify={notify} />
+        </div>
+      ) : (
+      <>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "20px 0 16px" }}>
         {ONGLETS.map((o) => (
           <button
@@ -530,6 +553,8 @@ export default function DemandesSante() {
           </div>
         )}
       </Card>
+      </>
+      )}
       {correctionId && (
         <CorrectionIdentiteModal
           souscriptionId={correctionId}

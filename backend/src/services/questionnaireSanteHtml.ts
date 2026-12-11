@@ -182,3 +182,62 @@ export function renderBulletinSanteHtml(d: DonneesBulletinSante): string {
 </div>
 </body></html>`;
 }
+
+/**
+ * Bulletin d'adhésion + questionnaire médical VIERGES (2026-12-11), à télécharger depuis la demande
+ * d'assurance santé de groupe : l'entité le fait remplir à ses membres. Mêmes questions et même mise
+ * en page que le bulletin rempli ; aucune donnée personnelle.
+ */
+export function renderQuestionnaireSanteViergeHtml(): string {
+  const intitules = ["Assuré principal", "Conjoint(e)", "Enfant 1", "Enfant 2", "Enfant 3"];
+  const vide = (n: number) => Array.from({ length: n }, () => "<td>&nbsp;</td>").join("");
+  const personnes = intitules
+    .map((i) => `<tr><td class="k">${esc(i)}</td>${vide(7)}</tr>`)
+    .join("");
+  const entetes = intitules.map((i) => `<th style="text-align:center">${esc(i)}</th>`).join("");
+  const lignes = QUESTIONNAIRE_SANTE.map((r) => {
+    const questions = r.questions
+      .map((q) => {
+        const pour = q.sexe === "masculin" ? " (hommes)" : q.sexe === "feminin" ? " (femmes)" : "";
+        const cellule = q.type === "oui_non" ? `<td>☐ oui ☐ non</td>` : `<td>&nbsp;</td>`;
+        return `<tr><td class="lib">${esc(q.libelle)}${pour}</td>${intitules.map(() => cellule).join("")}</tr>`;
+      })
+      .join("");
+    return `<tr class="rub"><td colspan="${intitules.length + 1}">${r.numero}- ${esc(r.titre)}</td></tr>${questions}`;
+  }).join("");
+
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Bulletin d'adhésion — questionnaire médical</title><style>${STYLE}
+  .page { height: auto; min-height: 296mm; overflow: visible; }
+  td { height: 18px; }</style></head><body>
+<div class="page">
+  <div class="tete">
+    <img src="${APP_PUBLIC_URL}/logo.webp" alt="SIM Assurances" />
+    <div><h1>BULLETIN D'ADHÉSION — Assurance santé</h1><div class="sous">Assurance santé de groupe · à remplir par chaque adhérent</div></div>
+  </div>
+  <table>
+    <tr><td class="k">Entité (entreprise, association, groupement)</td><td colspan="3">&nbsp;</td></tr>
+    <tr><td class="k">Adhérent</td><td>&nbsp;</td><td class="k">Formule</td><td>☐ 70 %&nbsp;&nbsp;&nbsp;☐ 80 %</td></tr>
+    <tr><td class="k">Téléphone</td><td>&nbsp;</td><td class="k">E-mail</td><td>&nbsp;</td></tr>
+  </table>
+  <h2>Personnes couvertes</h2>
+  <table>
+    <tr><th>Qualité</th><th>Nom et prénoms</th><th>Lieu de résidence</th><th>Profession</th><th>N° CMU</th><th>Date de naissance</th><th>Sexe</th><th>Téléphone</th></tr>
+    ${personnes}
+  </table>
+  <div class="note">Veuillez renseigner un second bulletin à partir du 4<sup>e</sup> enfant.</div>
+  <h2>QUESTIONNAIRE MÉDICAL</h2>
+  <div class="note">Le souscripteur est tenu de déclarer toutes ses affections, sous peine de la déchéance de la garantie. Répondre à toutes les questions est obligatoire, pour chaque personne couverte.</div>
+</div>
+<div class="page">
+  <div class="tete">
+    <img src="${APP_PUBLIC_URL}/logo.webp" alt="SIM Assurances" />
+    <div><h1>QUESTIONNAIRE MÉDICAL</h1><div class="sous">Cocher « oui » ou « non » pour chaque personne couverte</div></div>
+  </div>
+  <table class="q"><tr><th style="text-align:left">Antécédents médicaux</th>${entetes}</tr>${lignes}</table>
+  <div class="signatures">
+    <div>Date et signature de l'adhérent<br /><strong>« Déclare exact et sincère »</strong></div>
+    <div>Visa médecin conseil</div>
+  </div>
+</div>
+</body></html>`;
+}

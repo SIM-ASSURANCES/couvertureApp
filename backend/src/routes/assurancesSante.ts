@@ -9,6 +9,7 @@ import { sendSMS, messageDemandeSantePieces, messageDemandeSanteRefusee } from "
 import { SANS_LOURD_GENERIQUE, avecDonneesAllegees } from "../services/allegement.js";
 import { htmlToPdf } from "../services/pdf.js";
 import { renderBulletinSanteHtml } from "../services/questionnaireSanteHtml.js";
+import { LIBELLES_TYPE_ENTITE, lireFichiersGroupe } from "../services/santeGroupe.js";
 import {
   COMPOSITION_SANTE,
   LIBELLES_PIECES_SANTE,
@@ -310,5 +311,75 @@ assurancesSanteRouter.get(
         url: p.url,
       }))
     );
+  })
+);
+
+// ---- Assurance Santé de groupe (2026-12-11) : demandes des entités, à étudier puis recontacter ----
+
+const STATUTS_GROUPE = ["nouvelle", "traitee"] as const;
+
+/** Demandes des entreprises, associations et groupements — fichiers décrits sans leur contenu. */
+assurancesSanteRouter.get(
+  "/groupes",
+  asyncHandler(async (req, res) => {
+    const statut = STATUTS_GROUPE.includes(req.query.statut as (typeof STATUTS_GROUPE)[number])
+      ? (req.query.statut as (typeof STATUTS_GROUPE)[number])
+      : "nouvelle";
+    const [lignes, compteurs] = await Promise.all([
+      prisma.demandeSanteGroupe.findMany({
+        where: { statut },
+        orderBy: { createdAt: statut === "nouvelle" ? "asc" : "desc" },
+        take: 300,
+        include: { partenaire: { select: { nomCommerce: true, nomResponsable: true } } },
+      }),
+      prisma.demandeSanteGroupe.groupBy({ by: ["statut"], _count: { _all: true } }),
+    ]);
+    res.json({
+      demandes: lignes.map(({ fichiers, partenaire, ...d }) => ({
+        ...d,
+        typeEntiteLibelle: LIBELLES_TYPE_ENTITE[d.typeEntite as keyof typeof LIBELLES_TYPE_ENTITE] ?? d.typeEntite,
+        partenaire: partenaire ? partenaire.nomResponsable || partenaire.nomCommerce : null,
+        fichiers: lireFichiersGroupe(fichiers).map((f, index) => ({ index, categorie: f.categorie, nom: f.nom, type: f.type })),
+      })),
+      compteurs: Object.fromEntries(STATUTS_GROUPE.map((s) => [s, compteurs.find((c) => c.statut === s)?._count._all ?? 0])),
+    });
+  })
+);
+
+/** Un fichier joint (statistiques ou questionnaire rempli), servi tel que déposé. */
+assurancesSanteRouter.get(
+  "/groupes/:id/fichiers/:index",
+  asyncHandler(async (req, res) => {
+    const d = await prisma.demandeSanteGroupe.findUnique({ where: { id: req.params.id }, select: { fichiers: true } });
+    const f = d ? lireFichiersGroupe(d.fichiers)[Number(req.params.index)] : undefined;
+    const m = f ? /^data:([a-z0-9.+/-]+);base64,(.*)$/.exec(f.url) : null;
+    if (!f || !m) return res.status(404).json({ error: "Fichier introuvable." });
+    res.setHeader("Content-Type", m[1]);
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(f.nom)}`);
+    res.send(Buffer.from(m[2], "base64"));
+  })
+);
+
+/** Marque une demande comme traitée (entité recontactée) ou la remet « à traiter ». */
+assurancesSanteRouter.post(
+  "/groupes/:id/statut",
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { statut } = z.object({ statut: z.enum(STATUTS_GROUPE) }).parse(req.body);
+    const avant = await prisma.demandeSanteGroupe.findUnique({ where: { id: req.params.id }, select: { statut: true } });
+    if (!avant) return res.status(404).json({ error: "Demande introuvable." });
+    await prisma.demandeSanteGroupe.update({
+      where: { id: req.params.id },
+      data: statut === "traitee" ? { statut, traiteeLe: new Date(), traiteePar: req.user!.sub } : { statut, traiteeLe: null, traiteePar: null },
+    });
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "modification",
+      objetType: "demande_sante_groupe",
+      objetId: req.params.id,
+      ip: req.ip,
+      valeurAvant: { statut: avant.statut },
+      valeurApres: { statut },
+    });
+    res.json({ ok: true });
   })
 );

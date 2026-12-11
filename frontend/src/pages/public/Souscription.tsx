@@ -4603,6 +4603,34 @@ export default function Souscription() {
                     )}
                   </button>
                 ))}
+                {/* Assurance santé de groupe (2026-12-11) : entreprise, association, groupement —
+                    demande étudiée par SIM Assurances, sans prime ni paiement en ligne. */}
+                {chooserInfo.produits.some((p) => estProduitSante(p.code)) && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/sante/entreprise/${token}`)}
+                    style={{
+                      width: "100%",
+                      padding: "16px 20px",
+                      border: "2px dashed var(--sim-primary, #004b9c)",
+                      borderRadius: 14,
+                      background: "#fff",
+                      cursor: "pointer",
+                      textAlign: "left",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15, color: "#0f1b2d" }}>🏢 Entreprise, association, groupement</div>
+                      <div style={{ fontSize: 13, color: "#0f1b2d", marginTop: 2 }}>Assurance santé de groupe pour vos membres</div>
+                      <div style={{ fontSize: 13, color: "#5b6b80", marginTop: 2 }}>Sur demande — offre adaptée à votre effectif</div>
+                    </div>
+                    <span style={{ color: "#004b9c", fontSize: 18 }}>→</span>
+                  </button>
+                )}
               </div>
             </div>
           )}

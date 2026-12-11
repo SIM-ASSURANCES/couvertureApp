@@ -37,6 +37,7 @@ function useBoutonRetourAndroid() {
 // une URL dans le WebView.
 const Home = lazy(() => import("./pages/public/Home"));
 const Souscription = lazy(() => import("./pages/public/Souscription"));
+const SanteEntreprise = lazy(() => import("./pages/public/SanteEntreprise"));
 const SouscriptionComplement = lazy(() => import("./pages/public/SouscriptionComplement"));
 const ClientLogin = lazy(() => import("./pages/client/Login"));
 const ClientDashboard = lazy(() => import("./pages/client/Dashboard"));
@@ -56,6 +57,8 @@ export default function AppMobile() {
           <Route path="/souscription/:token" element={<Souscription />} />
           <Route path="/s/:produit/complement/:token" element={<SouscriptionComplement />} />
           <Route path="/s/:produit/:token" element={<Souscription />} />
+          <Route path="/sante/entreprise/:token" element={<SanteEntreprise />} />
+          <Route path="/sante/entreprise" element={<SanteEntreprise />} />
 
           <Route path="/confidentialite" element={<Confidentialite />} />
           <Route path="/suppression-compte" element={<SuppressionCompte />} />

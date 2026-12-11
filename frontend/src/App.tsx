@@ -23,6 +23,7 @@ const Confidentialite = lazy(() => import("./pages/public/Confidentialite"));
 const SuppressionCompte = lazy(() => import("./pages/public/SuppressionCompte"));
 // Assurances Santé : dépôt des pièces (lien SMS de validation) puis paiement.
 const SantePieces = lazy(() => import("./pages/public/SantePieces"));
+const SanteEntreprise = lazy(() => import("./pages/public/SanteEntreprise"));
 const ClientLogin = lazy(() => import("./pages/client/Login"));
 const ClientDashboard = lazy(() => import("./pages/client/Dashboard"));
 const AgentDistributionLogin = lazy(() => import("./pages/agent-distribution/Login"));
@@ -205,6 +206,8 @@ export default function App() {
 
             <Route path="/souscription/:token" element={<Souscription />} />
             <Route path="/sante/pieces/:token" element={<SantePieces />} />
+            <Route path="/sante/entreprise/:token" element={<SanteEntreprise />} />
+            <Route path="/sante/entreprise" element={<SanteEntreprise />} />
             <Route path="/s/:produit/complement/:token" element={<SouscriptionComplement />} />
             <Route path="/s/:produit/:token" element={<Souscription />} />
             <Route path="/devis/:token/retour" element={<Devis />} />
