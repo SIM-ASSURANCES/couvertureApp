@@ -45,9 +45,10 @@ android {
         // 24 = 2026-11-29 1.23, premier AAB destiné au Play Store,
         // 25 = 2026-11-30 1.24, politique de confidentialité et suppression de compte,
         // 26 = 2026-11-30 1.25, identifiant d'application com.simhorizon.sya,
-        // 27 = 2026-12-10 1.26, RelaxAccidents Frais Médicaux : durée 2/6/12 mois, curseur 1–12 mois Livreurs/MotoTaxis.
-        versionCode 27
-        versionName "1.26"
+        // 27 = 2026-12-10 1.26, RelaxAccidents Frais Médicaux : durée 2/6/12 mois, curseur 1–12 mois Livreurs/MotoTaxis,
+        // 28 = 2026-12-11 1.27, civilité « M. » par défaut dans les formulaires.
+        versionCode 28
+        versionName "1.27"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

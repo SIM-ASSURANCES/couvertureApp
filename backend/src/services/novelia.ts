@@ -263,22 +263,25 @@ function construireDonneesCarte(
   // NOVELIA ne reçoit que le type de pièce : « Autres » quand il n'est pas connu.
   const typePiece: string | null = pieceDoc?.type ?? (s.pieceIdentiteUrl ? "Autres" : null);
 
-  // Accidents Orange : civilité, numéro de pièce et adresse sont obligatoires depuis le 2026-12-04. Les ventes
-  // antérieures ne les ont pas : NOVELIA reçoit « NA ». « NA » n'existe que dans cet envoi : en base les champs
-  // restent vides, pour que les fiches, factures et exports ne le présentent pas comme une vraie valeur.
-  const defaut = produitCode === "orange_accidents_frais_medicaux" ? "NA" : null;
-  const civilite = s.civilite || defaut;
-  const noPiece = s.numeroPieceIdentite || defaut;
-  const adresse = s.adresse || defaut;
+  // Valeurs par défaut (2026-12-11, demande de l'utilisateur, tous produits — auparavant les seuls
+  // Accidents Orange) : un champ d'identité vide ne doit plus faire échouer la carte. Elles n'existent que
+  // dans cet envoi : en base les champs restent vides, pour que les fiches, factures et exports ne les
+  // présentent pas comme de vraies valeurs.
+  //   - civilité : « M. » (« MME » si le sexe est féminin, pour ne pas imprimer « M. » sur une carte de femme) ;
+  //   - sexe : déduit de la civilité (MME/MLLE → F), sinon masculin ;
+  //   - prénom, ville, commune, adresse, numéro de pièce : « NA ».
+  // Restent bloquants, faute de valeur crédible : nom, téléphone, date de naissance, pièce et selfie.
+  const NA = "NA";
+  const sexe = s.sexe ?? (s.civilite === "MME" || s.civilite === "MLLE" ? "feminin" : "masculin");
+  const civilite = s.civilite || (sexe === "feminin" ? "MME" : "M.");
+  const prenom = s.prenom || NA;
+  const ville = s.ville || NA;
+  const commune = s.commune || NA;
+  const adresse = s.adresse || NA;
+  const noPiece = s.numeroPieceIdentite || NA;
 
   const manquants: string[] = [];
-  if (!civilite) manquants.push("civilite");
   if (!s.nom) manquants.push("nom");
-  if (!s.prenom) manquants.push("prenom");
-  if (!s.ville) manquants.push("ville");
-  if (!s.commune) manquants.push("commune");
-  if (!adresse) manquants.push("adresse");
-  if (!s.sexe) manquants.push("sexe");
   if (!s.telephone) manquants.push("mobile");
   if (!s.dateNaissance) manquants.push("dateNaissance");
   if (!noPiece) manquants.push("numeroPieceIdentite");
@@ -296,18 +299,18 @@ function construireDonneesCarte(
       dateEffet: formatDateNovelia(s.dateDebut!),
       dateExpiration: formatDateNovelia(s.dateFin!),
       police: s.numeroPolice!,
-      civilite: civilite!,
+      civilite,
       nom: s.nom!,
-      prenoms: s.prenom!,
-      ville: s.ville!,
-      commune: s.commune!,
-      adresse: adresse!,
-      sexe: s.sexe === "masculin" ? "M" : "F",
+      prenoms: prenom,
+      ville,
+      commune,
+      adresse,
+      sexe: sexe === "masculin" ? "M" : "F",
       mobile: s.telephone,
       email: s.email || "",
       dateNaissance: formatDateNovelia(s.dateNaissance!),
       piece: PIECE_NOVELIA[typePiece!] ?? typePiece!.toUpperCase(),
-      noPiece: noPiece!,
+      noPiece,
       photo: selfieDoc!.url,
     },
   };

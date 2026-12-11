@@ -452,7 +452,7 @@ export default function OrangePreview() {
     telephone: "",
   });
   const [accidents, setAccidents] = useState({
-    civilite: "",
+    civilite: "M.",
     sexe: "",
     dateNaissance: "",
     typePiece: "",

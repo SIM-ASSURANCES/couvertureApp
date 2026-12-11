@@ -2324,7 +2324,8 @@ export default function Souscription() {
   const [sexe, setSexe] = useState<"masculin" | "feminin" | "">("");
   // Requis par l'intégration NOVELIA (services/novelia.ts) — partagés par
   // RelaxVoyage et RelaxAccidents Frais Médicaux[_livreurs].
-  const [civilite, setCivilite] = useState<"M." | "MLLE" | "MME" | "">("");
+  // « M. » par défaut (2026-12-11) : la civilité est exigée par NOVELIA pour la carte de prise en charge.
+  const [civilite, setCivilite] = useState<"M." | "MLLE" | "MME" | "">("M.");
   const [ville, setVille] = useState("");
   const [commune, setCommune] = useState("");
   const [adresse, setAdresse] = useState("");
@@ -2382,7 +2383,7 @@ export default function Souscription() {
   const [piecePhotoRa, setPiecePhotoRa] = useState<string | null>(null);
   const [selfiePhotoRa, setSelfiePhotoRa] = useState<string | null>(null);
   // Requis par l'intégration NOVELIA (services/novelia.ts).
-  const [civiliteRa, setCiviliteRa] = useState<"M." | "MLLE" | "MME" | "">("");
+  const [civiliteRa, setCiviliteRa] = useState<"M." | "MLLE" | "MME" | "">("M.");
   const [villeRa, setVilleRa] = useState("");
   const [communeRa, setCommuneRa] = useState("");
   const [adresseRa, setAdresseRa] = useState("");
@@ -2564,7 +2565,7 @@ export default function Souscription() {
   const [piecePhotoRx, setPiecePhotoRx] = useState<string | null>(null);
   const [selfiePhotoRx, setSelfiePhotoRx] = useState<string | null>(null);
   // Requis par l'intégration NOVELIA (services/novelia.ts).
-  const [civiliteRx, setCiviliteRx] = useState<"M." | "MLLE" | "MME" | "">("");
+  const [civiliteRx, setCiviliteRx] = useState<"M." | "MLLE" | "MME" | "">("M.");
   const [villeRx, setVilleRx] = useState("");
   const [communeRx, setCommuneRx] = useState("");
   const [adresseRx, setAdresseRx] = useState("");

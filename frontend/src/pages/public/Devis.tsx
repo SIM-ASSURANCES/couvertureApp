@@ -98,7 +98,8 @@ export default function Devis() {
   const [telephone, setTelephone] = useState("");
   const [dateNaissance, setDateNaissance] = useState("");
   const [sexe, setSexe] = useState<"masculin" | "feminin" | "">("");
-  const [civilite, setCivilite] = useState<"M." | "MLLE" | "MME" | "">("");
+  // « M. » par défaut (2026-12-11) : la civilité est exigée par NOVELIA pour la carte de prise en charge.
+  const [civilite, setCivilite] = useState<"M." | "MLLE" | "MME" | "">("M.");
   const [ville, setVille] = useState("");
   const [commune, setCommune] = useState("");
   const [adresse, setAdresse] = useState("");
