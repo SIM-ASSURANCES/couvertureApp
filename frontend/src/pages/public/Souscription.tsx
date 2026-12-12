@@ -3457,7 +3457,7 @@ export default function Souscription() {
       l.push({ label: "Pièce d'identité", valeur: typePieceVoyage === "CNI" ? "CNI" : "Passeport" });
       l.push({ label: "Compagnie", valeur: compagnie });
       l.push({ label: "Trajet", valeur: [lieuDepart, lieuArrivee].filter(Boolean).join(" → ") || "—" });
-      l.push({ label: "N° de ticket", valeur: numeroTicket });
+      l.push({ label: "N° de ticket", valeur: numeroTicket.trim() || "—" });
       l.push({ label: "Date de départ", valeur: dfr(dateDepart) });
       l.push({ label: "Personne à contacter", valeur: numeroPersonneContact });
       l.push({ label: "Bénéficiaire en cas de décès", valeur: `${beneficiaireNom.trim()} — ${beneficiaireTel}` });
@@ -3870,7 +3870,7 @@ export default function Souscription() {
             compagnie,
             lieuDepart,
             lieuArrivee,
-            numeroTicket,
+            numeroTicket: numeroTicket.trim() || undefined,
             dateDepart,
             numeroPersonneContact,
             beneficiaireNom: beneficiaireNom.trim(),
@@ -5393,7 +5393,7 @@ export default function Souscription() {
                   <FieldRow label="Lieu d'arrivée *">
                     <input value={lieuArrivee} onChange={(e) => setLieuArrivee(e.target.value)} placeholder="Ex. Bouaké" style={inputStyle} />
                   </FieldRow>
-                  <FieldRow label="Numéro de ticket *">
+                  <FieldRow label="Numéro de ticket (facultatif)">
                     <input value={numeroTicket} onChange={(e) => setNumeroTicket(e.target.value)} placeholder="N° du ticket de voyage" style={inputStyle} />
                   </FieldRow>
                   <FieldRow label="Date de départ *">
@@ -5753,7 +5753,6 @@ export default function Souscription() {
                       !compagnie ||
                       !lieuDepart ||
                       !lieuArrivee ||
-                      !numeroTicket ||
                       !dateDepart ||
                       phoneInvalid(numeroPersonneContact) ||
                       !beneficiaireNom.trim() ||

@@ -177,8 +177,8 @@ export default function Devis() {
         return;
       }
     }
-    if (cotation.produitCode === "relaxvoyage" && (!compagnie.trim() || !lieuDepart.trim() || !lieuArrivee.trim() || !numeroTicket.trim() || !dateDepart || !numeroPersonneContact.trim())) {
-      setErreurForm("Merci de renseigner le voyage : compagnie, trajet, numéro de ticket, date de départ et contact.");
+    if (cotation.produitCode === "relaxvoyage" && (!compagnie.trim() || !lieuDepart.trim() || !lieuArrivee.trim() || !dateDepart || !numeroPersonneContact.trim())) {
+      setErreurForm("Merci de renseigner le voyage : compagnie, trajet, date de départ et contact.");
       return;
     }
     if (PRODUITS_LOGEMENT.has(cotation.produitCode)) {
@@ -230,7 +230,7 @@ export default function Devis() {
           photoCarteGrise: photoCarteGrise ?? undefined,
           typePiece: NECESSITE_PIECE_IDENTITE.has(cotation.produitCode) ? typePiece : undefined,
           ...(cotation.produitCode === "relaxvoyage"
-            ? { compagnie, lieuDepart, lieuArrivee, numeroTicket, dateDepart, numeroPersonneContact }
+            ? { compagnie, lieuDepart, lieuArrivee, numeroTicket: numeroTicket.trim() || undefined, dateDepart, numeroPersonneContact }
             : {}),
           ...(cotation.beneficiaireRequis ? { beneficiaireNom: beneficiaireNom.trim(), beneficiaireTelephone: beneficiaireTelephone.trim() } : {}),
           signature: sigRef.current?.isEmpty() ? undefined : sigRef.current?.toDataURL() ?? undefined,
@@ -477,7 +477,7 @@ export default function Devis() {
                 <FieldRow label="Lieu d'arrivée *">
                   <input value={lieuArrivee} onChange={(e) => setLieuArrivee(e.target.value)} style={inputStyle} />
                 </FieldRow>
-                <FieldRow label="Numéro de ticket *">
+                <FieldRow label="Numéro de ticket (facultatif)">
                   <input value={numeroTicket} onChange={(e) => setNumeroTicket(e.target.value)} style={inputStyle} />
                 </FieldRow>
                 <FieldRow label="Date de départ *">

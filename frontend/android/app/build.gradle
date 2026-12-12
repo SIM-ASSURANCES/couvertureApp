@@ -49,8 +49,9 @@ android {
         // 28 = 2026-12-11 1.27, civilité « M. » par défaut dans les formulaires.
         // 29 = 2026-12-11 1.28, Assurances Santé : demande de groupe (entreprise, association, groupement).
         // 30 = 2026-12-11 1.29, Santé Solo/Duo/Famille retirées : seule la demande de groupe reste.
-        versionCode 30
-        versionName "1.29"
+        // 31 = 2026-12-12 1.30, RelaxVoyage : numéro de ticket facultatif.
+        versionCode 31
+        versionName "1.30"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

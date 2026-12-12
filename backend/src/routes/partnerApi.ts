@@ -405,7 +405,8 @@ const voyageSchema = z.object({
   compagnie: z.string().min(1).max(120),
   lieuDepart: z.string().min(1).max(120),
   lieuArrivee: z.string().min(1).max(120),
-  numeroTicket: z.string().min(1).max(60),
+  // Facultatif depuis le 2026-12-12 (comme le parcours public) ; vide = absent.
+  numeroTicket: z.string().trim().max(60).optional().transform((v) => v || undefined),
   dateDepart: z.coerce.date(),
   numeroPersonneContact: z.string().min(6).max(40),
 });
@@ -994,7 +995,7 @@ async function souscrireProduitCalcule(
   // Trajet RelaxVoyage.
   if (code === "relaxvoyage") {
     if (!data.voyage) {
-      return apiError(res, 400, "voyage_requis", "Le bloc « voyage » (compagnie, trajet, ticket, date de départ, contact) est obligatoire pour RelaxVoyage.");
+      return apiError(res, 400, "voyage_requis", "Le bloc « voyage » (compagnie, trajet, date de départ, contact ; ticket facultatif) est obligatoire pour RelaxVoyage.");
     }
     const aujourdhui = new Date();
     aujourdhui.setUTCHours(0, 0, 0, 0);

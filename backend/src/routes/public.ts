@@ -2304,7 +2304,8 @@ const formuleSchema = z.object({
   compagnie: z.string().min(1).max(120).optional(),
   lieuDepart: z.string().min(1).max(120).optional(),
   lieuArrivee: z.string().min(1).max(120).optional(),
-  numeroTicket: z.string().min(1).max(60).optional(),
+  // N° de ticket RelaxVoyage facultatif depuis le 2026-12-12 : une saisie vide vaut « pas de ticket ».
+  numeroTicket: z.string().trim().max(60).optional().transform((v) => v || undefined),
   dateDepart: optionalDate,
   numeroPersonneContact: z.string().min(6).max(40).optional(),
   // RelaxAccidents Frais Médicaux uniquement — case « je ne suis pas livreur » du produit
@@ -2338,7 +2339,6 @@ const RELAXVOYAGE_CHAMPS_REQUIS = [
   "compagnie",
   "lieuDepart",
   "lieuArrivee",
-  "numeroTicket",
   "dateDepart",
   "numeroPersonneContact",
 ] as const;
@@ -2355,7 +2355,7 @@ publicRouter.post(
     if (!data.signature) return res.status(400).json({ error: MESSAGE_SIGNATURE_OBLIGATOIRE, code: "signature_requise" });
 
     if (code === "relaxvoyage" && RELAXVOYAGE_CHAMPS_REQUIS.some((champ) => !data[champ])) {
-      return res.status(400).json({ error: "Champs de voyage manquants (compagnie, trajet, ticket, date de départ, contact)." });
+      return res.status(400).json({ error: "Champs de voyage manquants (compagnie, trajet, date de départ, contact)." });
     }
     // L'option Décès n'existe plus (2026-10-30) : le Décès est inclus dans la formule
     // des RelaxAccidents Frais Médicaux. Un client resté sur l'ancienne version reçoit
@@ -2739,7 +2739,8 @@ const cotationSouscrireSchema = z.object({
   compagnie: z.string().min(1).max(120).optional(),
   lieuDepart: z.string().min(1).max(120).optional(),
   lieuArrivee: z.string().min(1).max(120).optional(),
-  numeroTicket: z.string().min(1).max(60).optional(),
+  // N° de ticket RelaxVoyage facultatif depuis le 2026-12-12 : une saisie vide vaut « pas de ticket ».
+  numeroTicket: z.string().trim().max(60).optional().transform((v) => v || undefined),
   dateDepart: optionalDate,
   numeroPersonneContact: z.string().min(6).max(40).optional(),
   // Bénéficiaire de la garantie Décès (voir services/beneficiaireDeces.ts).
@@ -2780,8 +2781,8 @@ publicRouter.post(
       });
     }
     if (code === "relaxvoyage") {
-      if (!data.compagnie || !data.lieuDepart || !data.lieuArrivee || !data.numeroTicket || !data.dateDepart || !data.numeroPersonneContact) {
-        return res.status(400).json({ error: "Champs de voyage manquants (compagnie, trajet, ticket, date de départ, contact)." });
+      if (!data.compagnie || !data.lieuDepart || !data.lieuArrivee || !data.dateDepart || !data.numeroPersonneContact) {
+        return res.status(400).json({ error: "Champs de voyage manquants (compagnie, trajet, date de départ, contact)." });
       }
       const aujourdhui = new Date();
       aujourdhui.setUTCHours(0, 0, 0, 0);
