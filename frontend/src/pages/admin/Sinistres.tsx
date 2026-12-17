@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { AlertTriangle, X, ShieldCheck, ShieldAlert, ShieldQuestion } from "lucide-react";
-import { PageHeader, Card, Loader, ErrorBox, Badge, fmtDate } from "../../components/ui";
+import { AlertTriangle, X, ShieldCheck, ShieldAlert, ShieldQuestion, Calculator } from "lucide-react";
+import { PageHeader, Card, Loader, ErrorBox, Badge, fmtDate, fcfa } from "../../components/ui";
 import { useFetch } from "../../useFetch";
 import { api } from "../../api";
 
@@ -34,7 +34,33 @@ interface Sinistre {
   numeroPolice: string | null;
   produitLibelle: string;
   pieceIdentiteUrl: string | null;
+  montantRegle: number | null;
+  dateReglement: string | null;
+  referenceReglement: string | null;
 }
+
+interface LigneSP {
+  code: string;
+  libelle: string;
+  primes: number;
+  sinistres: number;
+  nombreSinistres: number;
+  ratio: number | null;
+}
+interface Sinistralite {
+  annee: number | null;
+  global: Omit<LigneSP, "code" | "libelle">;
+  parProduit: LigneSP[];
+}
+
+/** Ratio S/P en pourcentage, coloré : vert < 40 %, orange < 70 %, rouge au-delà (même seuils que le S/P IMF). */
+function ratioSP(r: number | null) {
+  if (r === null) return <span className="muted">—</span>;
+  const couleur = r > 0.7 ? "var(--danger)" : r > 0.4 ? "#f59e0b" : "var(--success, #16a34a)";
+  return <strong style={{ color: couleur }}>{(r * 100).toFixed(1)} %</strong>;
+}
+
+const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
 function statutBadge(s: Sinistre["statut"]) {
   if (s === "declare") return <Badge kind="warning">Déclaré</Badge>;
@@ -66,11 +92,57 @@ export default function Sinistres() {
   const [motifRejet, setMotifRejet] = useState("");
   const [afficherRejet, setAfficherRejet] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  // Saisie du règlement (montant réglé) d'un sinistre traité — base du ratio S/P.
+  const [saisieReglement, setSaisieReglement] = useState(false);
+  const [montant, setMontant] = useState("");
+  const [dateReglement, setDateReglement] = useState(aujourdhui());
+  const [reference, setReference] = useState("");
+  const anneeCourante = new Date().getFullYear();
+  const [anneeSP, setAnneeSP] = useState(String(anneeCourante));
 
   const params = new URLSearchParams();
   if (statut) params.set("statut", statut);
   if (produitType) params.set("produitType", produitType);
   const { data, loading, error, reload } = useFetch<Sinistre[]>(`/assurances-branche/sinistres?${params.toString()}`);
+  const sp = useFetch<Sinistralite>(`/assurances-branche/sinistralite${anneeSP ? `?annee=${anneeSP}` : ""}`);
+
+  function fermer() {
+    setDetail(null);
+    setAfficherRejet(false);
+    setMotifRejet("");
+    setSaisieReglement(false);
+  }
+
+  function ouvrirSaisieReglement(s: Sinistre) {
+    setMontant(s.montantRegle != null ? String(s.montantRegle) : "");
+    setDateReglement(s.dateReglement ? s.dateReglement.slice(0, 10) : aujourdhui());
+    setReference(s.referenceReglement ?? "");
+    setSaisieReglement(true);
+  }
+
+  async function enregistrerReglement(s: Sinistre) {
+    const valeur = Number(montant.replace(/\s/g, ""));
+    if (!Number.isInteger(valeur) || valeur < 0) {
+      notify("Montant réglé : nombre entier de FCFA.");
+      return;
+    }
+    setEnvoi(true);
+    try {
+      await api.post(`/assurances-branche/sinistres/${s.id}/reglement`, {
+        montantRegle: valeur,
+        dateReglement,
+        referenceReglement: reference.trim() || undefined,
+      });
+      notify("Sinistre enregistré pour le calcul du S/P ✓");
+      fermer();
+      reload();
+      sp.reload();
+    } catch (err) {
+      notify((err as Error).message);
+    } finally {
+      setEnvoi(false);
+    }
+  }
 
   function notify(m: string) {
     setToast(m);
@@ -81,8 +153,11 @@ export default function Sinistres() {
     setEnvoi(true);
     try {
       await api.patch(`/assurances-branche/sinistres/${s.id}/statut`, { statut: "traite" });
-      notify("Sinistre traité ✓");
-      setDetail(null);
+      notify("Sinistre traité ✓ — saisissez le montant réglé pour le S/P");
+      // Enchaîne sur la saisie du règlement : c'est elle qui fait entrer le sinistre dans le S/P.
+      const traite = { ...s, statut: "traite" as const };
+      setDetail(traite);
+      ouvrirSaisieReglement(traite);
       reload();
     } catch (err) {
       notify((err as Error).message);
@@ -113,6 +188,72 @@ export default function Sinistres() {
       <PageHeader title="Sinistres" subtitle="Déclarations reçues depuis l'espace client, tous produits confondus." />
 
       <Card
+        title="Sinistralité — ratio Sinistres / Primes (S/P)"
+        style={{ marginTop: 24 }}
+        noBody
+        extra={
+          <select className="select" style={{ width: 150, height: 40 }} value={anneeSP} onChange={(e) => setAnneeSP(e.target.value)}>
+            {[0, 1, 2].map((i) => (
+              <option key={i} value={String(anneeCourante - i)}>Année {anneeCourante - i}</option>
+            ))}
+            <option value="">Toutes années</option>
+          </select>
+        }
+      >
+        {sp.loading && <Loader />}
+        {sp.error && <div style={{ padding: 20 }}><ErrorBox message={sp.error} /></div>}
+        {sp.data && (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, padding: 16 }}>
+              <div>
+                <div className="muted" style={{ fontSize: 12.5 }}>Primes encaissées</div>
+                <div style={{ fontSize: 20, fontWeight: 700 }}>{fcfa(sp.data.global.primes)}</div>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: 12.5 }}>Sinistres réglés ({sp.data.global.nombreSinistres})</div>
+                <div style={{ fontSize: 20, fontWeight: 700 }}>{fcfa(sp.data.global.sinistres)}</div>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: 12.5 }}>Ratio S/P global</div>
+                <div style={{ fontSize: 20 }}>{ratioSP(sp.data.global.ratio)}</div>
+              </div>
+            </div>
+            {sp.data.parProduit.length > 0 && (
+              <div className="table-wrap">
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>Produit</th>
+                      <th style={{ textAlign: "right" }}>Primes encaissées</th>
+                      <th style={{ textAlign: "right" }}>Sinistres réglés</th>
+                      <th style={{ textAlign: "right" }}>Ratio S/P</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sp.data.parProduit.map((l) => (
+                      <tr key={l.code}>
+                        <td><strong>{l.libelle}</strong></td>
+                        <td style={{ textAlign: "right" }}>{fcfa(l.primes)}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {fcfa(l.sinistres)}
+                          {l.nombreSinistres > 0 && <div className="muted" style={{ fontSize: 12 }}>{l.nombreSinistres} sinistre{l.nombreSinistres > 1 ? "s" : ""}</div>}
+                        </td>
+                        <td style={{ textAlign: "right" }}>{ratioSP(l.ratio)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="muted" style={{ fontSize: 12, padding: "10px 16px 14px" }}>
+              S/P = montants réglés des sinistres traités ÷ primes encaissées (échéances payées, renouvellements compris), sur l'année choisie.
+              Un sinistre n'entre dans le calcul qu'une fois enregistré avec son montant réglé (bouton « Enregistrer pour le S/P » du sinistre).
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Card
         title={data ? `${data.length} sinistres` : "Sinistres"}
         style={{ marginTop: 24 }}
         extra={
@@ -123,6 +264,7 @@ export default function Sinistres() {
               <option value="en_cours">En cours</option>
               <option value="traite">Traité</option>
               <option value="rejete">Rejeté</option>
+              <option value="a_enregistrer">Traité — à enregistrer (S/P)</option>
             </select>
             <select className="select" style={{ width: 170, height: 40 }} value={produitType} onChange={(e) => setProduitType(e.target.value)}>
               <option value="">Tous produits</option>
@@ -148,6 +290,7 @@ export default function Sinistres() {
                   <th>Date</th>
                   <th>Statut</th>
                   <th>Analyse IA</th>
+                  <th style={{ textAlign: "right" }}>Montant réglé</th>
                   <th style={{ width: 90 }}></th>
                 </tr>
               </thead>
@@ -164,6 +307,17 @@ export default function Sinistres() {
                     <td className="muted">{fmtDate(s.dateSurvenance)}</td>
                     <td>{statutBadge(s.statut)}</td>
                     <td>{pastilleRisque(s.analyseIA, s.analyseIAAt)}</td>
+                    <td style={{ textAlign: "right" }}>
+                      {s.montantRegle != null ? (
+                        <strong>{fcfa(s.montantRegle)}</strong>
+                      ) : s.statut === "traite" ? (
+                        <button className="btn btn-ghost" style={{ padding: "6px 10px", fontSize: 12.5 }} onClick={() => { setDetail(s); ouvrirSaisieReglement(s); }}>
+                          <Calculator size={14} /> Enregistrer
+                        </button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                     <td>
                       <button className="btn btn-ghost" style={{ padding: "7px 10px" }} onClick={() => setDetail(s)}>
                         <AlertTriangle size={15} />
@@ -172,7 +326,7 @@ export default function Sinistres() {
                   </tr>
                 ))}
                 {data.length === 0 && (
-                  <tr><td colSpan={8}><div className="empty">Aucun sinistre.</div></td></tr>
+                  <tr><td colSpan={9}><div className="empty">Aucun sinistre.</div></td></tr>
                 )}
               </tbody>
             </table>
@@ -182,13 +336,13 @@ export default function Sinistres() {
 
       {detail && (
         <div
-          onClick={() => { setDetail(null); setAfficherRejet(false); setMotifRejet(""); }}
+          onClick={fermer}
           style={{ position: "fixed", inset: 0, background: "rgba(15,27,45,.5)", display: "grid", placeItems: "center", zIndex: 60, padding: 16 }}
         >
           <div className="card" onClick={(e) => e.stopPropagation()} style={{ width: 560, maxWidth: "100%", padding: 24, maxHeight: "90vh", overflowY: "auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <strong style={{ fontSize: 17 }}>{detail.numeroSinistre}</strong>
-              <button className="btn btn-ghost" style={{ padding: 6 }} onClick={() => setDetail(null)}><X size={18} /></button>
+              <button className="btn btn-ghost" style={{ padding: 6 }} onClick={fermer}><X size={18} /></button>
             </div>
 
             <table className="tbl" style={{ width: "100%", marginBottom: 16 }}>
@@ -202,6 +356,16 @@ export default function Sinistres() {
                 {detail.description && <tr><td className="muted">Description</td><td>{detail.description}</td></tr>}
                 <tr><td className="muted">Statut</td><td>{statutBadge(detail.statut)}</td></tr>
                 {detail.motifRejet && <tr><td className="muted">Motif de rejet</td><td>{detail.motifRejet}</td></tr>}
+                {detail.montantRegle != null && (
+                  <tr>
+                    <td className="muted">Règlement (S/P)</td>
+                    <td>
+                      <strong>{fcfa(detail.montantRegle)}</strong>
+                      {detail.dateReglement && <> le {new Date(detail.dateReglement).toLocaleDateString("fr-FR", { timeZone: "UTC" })}</>}
+                      {detail.referenceReglement && <div className="muted" style={{ fontSize: 12 }}>Réf. {detail.referenceReglement}</div>}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
 
@@ -242,6 +406,36 @@ export default function Sinistres() {
                 </>
               )}
             </div>
+
+            {detail.statut === "traite" && (
+              saisieReglement ? (
+                <div style={{ border: "1px solid var(--border, #e5e7eb)", borderRadius: 10, padding: 14 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 10 }}>Enregistrer le sinistre pour le calcul du S/P</div>
+                  <div className="field">
+                    <label className="label">Montant réglé (FCFA) <span className="req">*</span></label>
+                    <input className="input" inputMode="numeric" autoFocus value={montant} onChange={(e) => setMontant(e.target.value.replace(/[^\d\s]/g, ""))} placeholder="Ex. 150000" />
+                  </div>
+                  <div className="field">
+                    <label className="label">Date du règlement <span className="req">*</span></label>
+                    <input className="input" type="date" max={aujourdhui()} value={dateReglement} onChange={(e) => setDateReglement(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label className="label">Référence du règlement (facultatif)</label>
+                    <input className="input" value={reference} maxLength={120} onChange={(e) => setReference(e.target.value)} placeholder="Ex. n° de virement, de chèque ou de transaction" />
+                  </div>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button className="btn btn-primary" style={{ flex: 1 }} disabled={envoi || !montant.trim() || !dateReglement} onClick={() => enregistrerReglement(detail)}>
+                      {envoi ? "Enregistrement…" : "Enregistrer"}
+                    </button>
+                    <button className="btn btn-ghost" onClick={() => setSaisieReglement(false)}>Annuler</button>
+                  </div>
+                </div>
+              ) : (
+                <button className="btn btn-primary" style={{ width: "100%" }} onClick={() => ouvrirSaisieReglement(detail)}>
+                  <Calculator size={16} /> {detail.montantRegle != null ? "Modifier le règlement (S/P)" : "Enregistrer pour le S/P"}
+                </button>
+              )
+            )}
 
             {(detail.statut === "declare" || detail.statut === "en_cours") && (
               <>

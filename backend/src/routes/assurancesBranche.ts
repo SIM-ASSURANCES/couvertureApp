@@ -25,6 +25,7 @@ import {
   lireIdentiteCorrigeable,
 } from "../services/correctionIdentite.js";
 import { construireExportSim, lireFiltresExportSim } from "../services/exportFormatSim.js";
+import { calculerSinistralite } from "../services/sinistralite.js";
 
 /**
  * Vue unifiée, tous produits confondus, de la branche "Assurances Accidents
@@ -977,6 +978,10 @@ async function enrichirSinistres(
       motifRejet: r.motifRejet,
       analyseIA: r.analyseIA,
       analyseIAAt: r.analyseIAAt,
+      // Règlement saisi pour le S/P (null tant que l'admin ne l'a pas enregistré).
+      montantRegle: r.montantRegle,
+      dateReglement: r.dateReglement,
+      referenceReglement: r.referenceReglement,
       createdAt: r.createdAt,
       clientNom,
       clientPrenom,
@@ -999,7 +1004,10 @@ assurancesBrancheRouter.get(
     };
     const rows = await prisma.sinistreRelax.findMany({
       where: {
-        statut: (statut as "declare" | "en_cours" | "traite" | "rejete") || undefined,
+        // « a_enregistrer » : traités dont le règlement n'est pas encore saisi (absents du S/P).
+        ...(statut === "a_enregistrer"
+          ? { statut: "traite" as const, montantRegle: null }
+          : { statut: (statut as "declare" | "en_cours" | "traite" | "rejete") || undefined }),
         produitType: produitType || undefined,
         ...(souscriptionId
           ? {
@@ -1046,6 +1054,63 @@ assurancesBrancheRouter.patch(
       valeurApres: { statut: updated.statut, motifRejet: updated.motifRejet },
     });
     res.json(updated);
+  })
+);
+
+/**
+ * Enregistrement du règlement d'un sinistre traité (2026-12-17) : montant réglé, date, référence.
+ * Alimente le ratio S/P (services/sinistralite.ts). Modifiable (correction de saisie), journalisé
+ * avec l'avant/après ; réservé aux sinistres au statut « traité ».
+ */
+const reglementSinistreSchema = z.object({
+  montantRegle: z.number({ invalid_type_error: "Montant réglé invalide." }).int("Montant réglé : nombre entier de FCFA.").min(0, "Le montant réglé ne peut pas être négatif.").max(1_000_000_000, "Montant réglé trop élevé."),
+  dateReglement: z.coerce.date({ errorMap: () => ({ message: "Date de règlement invalide." }) }),
+  referenceReglement: z.string().trim().max(120).optional().transform((v) => v || null),
+});
+assurancesBrancheRouter.post(
+  "/sinistres/:id/reglement",
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const parsed = reglementSinistreSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Données invalides" });
+    const data = parsed.data;
+    if (data.dateReglement.getTime() > Date.now() + 24 * 3600 * 1000) {
+      return res.status(400).json({ error: "La date de règlement ne peut pas être dans le futur." });
+    }
+    const sinistre = await prisma.sinistreRelax.findUnique({ where: { id: req.params.id } });
+    if (!sinistre) return res.status(404).json({ error: "Introuvable" });
+    if (sinistre.statut !== "traite") {
+      return res.status(409).json({ error: "Validez d'abord le sinistre : seul un sinistre traité peut être enregistré pour le S/P." });
+    }
+    const updated = await prisma.sinistreRelax.update({
+      where: { id: sinistre.id },
+      data: {
+        montantRegle: data.montantRegle,
+        dateReglement: data.dateReglement,
+        referenceReglement: data.referenceReglement,
+        reglementParAdminId: req.user!.sub,
+      },
+    });
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "modification",
+      objetType: "sinistre_reglement",
+      objetId: updated.id,
+      valeurAvant: sinistre.montantRegle != null
+        ? { montantRegle: sinistre.montantRegle, dateReglement: sinistre.dateReglement, referenceReglement: sinistre.referenceReglement }
+        : undefined,
+      valeurApres: { montantRegle: updated.montantRegle, dateReglement: updated.dateReglement, referenceReglement: updated.referenceReglement },
+    });
+    res.json(updated);
+  })
+);
+
+/** Ratio S/P (sinistres réglés / primes encaissées), global et par produit ; `?annee=2026` ou toutes années. */
+assurancesBrancheRouter.get(
+  "/sinistralite",
+  asyncHandler(async (req, res) => {
+    const brut = typeof req.query.annee === "string" ? Number(req.query.annee) : NaN;
+    const annee = Number.isInteger(brut) && brut >= 2000 && brut <= 2100 ? brut : null;
+    res.json(await calculerSinistralite(annee));
   })
 );
 

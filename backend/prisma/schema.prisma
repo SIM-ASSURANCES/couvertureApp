@@ -1123,6 +1123,12 @@ model SinistreRelax {
   // PATCH .../sinistres/:id/statut, toujours déclenché manuellement par l'admin).
   analyseIA              Json?
   analyseIAAt            DateTime?
+  // Règlement saisi par l'admin une fois le sinistre traité (2026-12-17) : base du ratio S/P
+  // (sinistres réglés / primes encaissées), voir GET /assurances-branche/sinistralite.
+  montantRegle           Int?
+  dateReglement          DateTime?
+  referenceReglement     String?
+  reglementParAdminId    String?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 
