@@ -1129,6 +1129,9 @@ model SinistreRelax {
   dateReglement          DateTime?
   referenceReglement     String?
   reglementParAdminId    String?
+  // Sinistre déclaré par un admin depuis la page Sinistres (2026-12-18) plutôt que par le client
+  // depuis son espace ; null = déclaration client.
+  declareParAdminId      String?
   createdAt              DateTime              @default(now())
   updatedAt              DateTime              @updatedAt
 

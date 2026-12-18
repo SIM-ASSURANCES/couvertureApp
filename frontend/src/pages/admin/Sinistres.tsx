@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AlertTriangle, X, ShieldCheck, ShieldAlert, ShieldQuestion, Calculator } from "lucide-react";
+import { AlertTriangle, X, ShieldCheck, ShieldAlert, ShieldQuestion, Calculator, Plus } from "lucide-react";
+import DeclarerSinistreModal from "./DeclarerSinistreModal";
 import { PageHeader, Card, Loader, ErrorBox, Badge, fmtDate, fcfa } from "../../components/ui";
 import { useFetch } from "../../useFetch";
 import { api } from "../../api";
@@ -37,6 +38,7 @@ interface Sinistre {
   montantRegle: number | null;
   dateReglement: string | null;
   referenceReglement: string | null;
+  declareParAdmin: boolean;
 }
 
 interface LigneSP {
@@ -94,6 +96,7 @@ export default function Sinistres() {
   const [envoi, setEnvoi] = useState(false);
   // Saisie du règlement (montant réglé) d'un sinistre traité — base du ratio S/P.
   const [saisieReglement, setSaisieReglement] = useState(false);
+  const [declaration, setDeclaration] = useState(false);
   const [montant, setMontant] = useState("");
   const [dateReglement, setDateReglement] = useState(aujourdhui());
   const [reference, setReference] = useState("");
@@ -185,7 +188,15 @@ export default function Sinistres() {
 
   return (
     <>
-      <PageHeader title="Sinistres" subtitle="Déclarations reçues depuis l'espace client, tous produits confondus." />
+      <PageHeader
+        title="Sinistres"
+        subtitle="Déclarations reçues depuis l'espace client ou enregistrées par l'administration, tous produits confondus."
+        actions={
+          <button className="btn btn-primary" onClick={() => setDeclaration(true)}>
+            <Plus size={16} /> Déclarer un sinistre
+          </button>
+        }
+      />
 
       <Card
         title="Sinistralité — ratio Sinistres / Primes (S/P)"
@@ -297,7 +308,10 @@ export default function Sinistres() {
               <tbody>
                 {data.map((s) => (
                   <tr key={s.id}>
-                    <td className="muted">{s.numeroSinistre}</td>
+                    <td className="muted">
+                      {s.numeroSinistre}
+                      {s.declareParAdmin && <div style={{ fontSize: 11.5 }}>Saisi par l'admin</div>}
+                    </td>
                     <td>
                       <strong>{[s.clientPrenom, s.clientNom].filter(Boolean).join(" ") || "—"}</strong>
                       <div className="muted" style={{ fontSize: 12 }}>{s.clientTelephone}</div>
@@ -466,6 +480,17 @@ export default function Sinistres() {
             )}
           </div>
         </div>
+      )}
+      {declaration && (
+        <DeclarerSinistreModal
+          onClose={() => setDeclaration(false)}
+          onDeclare={(numero) => {
+            setDeclaration(false);
+            notify(`Sinistre ${numero} enregistré ✓`);
+            reload();
+            sp.reload();
+          }}
+        />
       )}
       {toast && <div className="toast">{toast}</div>}
     </>

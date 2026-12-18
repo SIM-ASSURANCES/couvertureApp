@@ -26,6 +26,8 @@ import {
 } from "../services/correctionIdentite.js";
 import { construireExportSim, lireFiltresExportSim } from "../services/exportFormatSim.js";
 import { calculerSinistralite } from "../services/sinistralite.js";
+import { analyserSinistreIA } from "../services/fraudeIA.js";
+import { numeroSinistre } from "./client.js";
 
 /**
  * Vue unifiée, tous produits confondus, de la branche "Assurances Accidents
@@ -982,6 +984,7 @@ async function enrichirSinistres(
       montantRegle: r.montantRegle,
       dateReglement: r.dateReglement,
       referenceReglement: r.referenceReglement,
+      declareParAdmin: r.declareParAdminId != null,
       createdAt: r.createdAt,
       clientNom,
       clientPrenom,
@@ -1111,6 +1114,164 @@ assurancesBrancheRouter.get(
     const brut = typeof req.query.annee === "string" ? Number(req.query.annee) : NaN;
     const annee = Number.isInteger(brut) && brut >= 2000 && brut <= 2100 ? brut : null;
     res.json(await calculerSinistralite(annee));
+  })
+);
+
+// ─── Déclaration d'un sinistre par l'admin (2026-12-18) ───
+// Demande : « donne la possibilité à l'admin d'enregistrer les sinistres via l'espace admin dans la
+// page Sinistres ». Même rattachement que la déclaration client (routes/client.ts POST /sinistres),
+// mais le contrat est choisi par recherche (téléphone, n° de police, nom) et un sinistre déjà réglé
+// peut être saisi d'emblée « traité » avec son règlement, pour entrer directement dans le S/P.
+// Placé après reglementSinistreSchema, réutilisé ci-dessous (const : doit être déclarée avant usage).
+
+type ContratSinistrable = {
+  produitType: "generique" | "accident" | "incendie";
+  id: string;
+  produitLibelle: string;
+  numeroPolice: string | null;
+  clientNom: string;
+  telephone: string;
+  dateFin: Date | null;
+};
+
+/** Contrats confirmés de la branche pouvant recevoir un sinistre, recherchés par téléphone, n° de police ou nom (≥ 3 caractères). */
+assurancesBrancheRouter.get(
+  "/sinistres/contrats",
+  asyncHandler(async (req, res) => {
+    const q = String(req.query.q ?? "").trim().slice(0, 60);
+    if (q.length < 3) return res.json([]);
+    const contient = { contains: q, mode: "insensitive" as const };
+    const identite = [{ telephone: { contains: q } }, { nom: contient }, { prenom: contient }];
+    const [generiques, accidents, incendies] = await Promise.all([
+      prisma.souscription.findMany({
+        where: {
+          waveStatut: "confirme",
+          produit: produitsDeGestion(),
+          OR: [...identite, { numeroPolice: contient }],
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+        select: { id: true, numeroPolice: true, nom: true, prenom: true, telephone: true, dateFin: true, produit: { select: { libelle: true } } },
+      }),
+      prisma.souscriptionAccident.findMany({
+        where: { waveStatut: "confirme", OR: [...identite, { numeroPolice: contient }] },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { id: true, numeroPolice: true, nom: true, prenom: true, telephone: true, dateFin: true },
+      }),
+      prisma.souscriptionIncendie.findMany({
+        where: { statut: "complet", OR: identite },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { id: true, nom: true, prenom: true, telephone: true, dateDebut: true, createdAt: true },
+      }),
+    ]);
+    const nomComplet = (p: string | null, n: string | null) => [p, n].filter(Boolean).join(" ") || "—";
+    const contrats: ContratSinistrable[] = [
+      ...generiques.map((s) => ({
+        produitType: "generique" as const, id: s.id, produitLibelle: s.produit.libelle, numeroPolice: s.numeroPolice,
+        clientNom: nomComplet(s.prenom, s.nom), telephone: s.telephone, dateFin: s.dateFin,
+      })),
+      ...accidents.map((s) => ({
+        produitType: "accident" as const, id: s.id, produitLibelle: "Accidents (historique)", numeroPolice: s.numeroPolice,
+        clientNom: nomComplet(s.prenom, s.nom), telephone: s.telephone, dateFin: s.dateFin,
+      })),
+      ...incendies.map((s) => ({
+        produitType: "incendie" as const, id: s.id, produitLibelle: "Incendie Habitation en Inclusion",
+        numeroPolice: numeroPoliceIncendieSynthetique(s.id, s.dateDebut ?? s.createdAt),
+        clientNom: nomComplet(s.prenom, s.nom), telephone: s.telephone, dateFin: null,
+      })),
+    ];
+    res.json(contrats);
+  })
+);
+
+const declarationAdminSchema = z.object({
+  cible: z.object({ produitType: z.enum(["generique", "accident", "incendie"]), id: z.string().min(1) }, {
+    errorMap: () => ({ message: "Choisissez le contrat concerné." }),
+  }),
+  typeEvenement: z.string().trim().min(1, "Le type d'événement est obligatoire.").max(120),
+  dateSurvenance: z.coerce.date({ errorMap: () => ({ message: "Date de survenance invalide." }) }),
+  description: z.string().trim().max(2000).optional().transform((v) => v || undefined),
+  photosAccidentUrls: z
+    .array(z.string().max(2_000_000).regex(/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/]+=*$/, "Image invalide"))
+    .max(5, "5 photos au maximum.")
+    .optional(),
+  // Sinistre déjà réglé : enregistré directement « traité », avec son règlement (entre dans le S/P).
+  reglement: reglementSinistreSchema.optional(),
+});
+assurancesBrancheRouter.post(
+  "/sinistres",
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const parsed = declarationAdminSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Données invalides" });
+    const data = parsed.data;
+    const demain = Date.now() + 24 * 3600 * 1000;
+    if (data.dateSurvenance.getTime() > demain) {
+      return res.status(400).json({ error: "La date de survenance ne peut pas être dans le futur." });
+    }
+    if (data.reglement && data.reglement.dateReglement.getTime() > demain) {
+      return res.status(400).json({ error: "La date de règlement ne peut pas être dans le futur." });
+    }
+
+    const { produitType, id } = data.cible;
+    let produitCode: string;
+    if (produitType === "incendie") {
+      if (!(await prisma.souscriptionIncendie.findUnique({ where: { id }, select: { id: true } }))) return res.status(404).json({ error: "Contrat introuvable." });
+      produitCode = "incendie";
+    } else if (produitType === "accident") {
+      if (!(await prisma.souscriptionAccident.findUnique({ where: { id }, select: { id: true } }))) return res.status(404).json({ error: "Contrat introuvable." });
+      produitCode = "accident";
+    } else {
+      const s = await prisma.souscription.findUnique({ where: { id }, select: { produit: { select: { code: true } } } });
+      if (!s) return res.status(404).json({ error: "Contrat introuvable." });
+      produitCode = s.produit.code;
+    }
+
+    const created = await prisma.sinistreRelax.create({
+      data: {
+        produitType,
+        souscriptionId: produitType === "generique" ? id : undefined,
+        souscriptionIncendieId: produitType === "incendie" ? id : undefined,
+        souscriptionAccidentId: produitType === "accident" ? id : undefined,
+        numeroSinistre: "TMP",
+        typeEvenement: data.typeEvenement,
+        dateSurvenance: data.dateSurvenance,
+        description: data.description,
+        photosAccidentUrls: data.photosAccidentUrls ?? [],
+        declareParAdminId: req.user!.sub,
+        ...(data.reglement
+          ? {
+              statut: "traite" as const,
+              montantRegle: data.reglement.montantRegle,
+              dateReglement: data.reglement.dateReglement,
+              referenceReglement: data.reglement.referenceReglement,
+              reglementParAdminId: req.user!.sub,
+            }
+          : {}),
+      },
+    });
+    const sinistre = await prisma.sinistreRelax.update({
+      where: { id: created.id },
+      data: { numeroSinistre: numeroSinistre(produitCode, created.id) },
+    });
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "creation",
+      objetType: "sinistre",
+      objetId: sinistre.id,
+      valeurApres: {
+        numeroSinistre: sinistre.numeroSinistre,
+        contrat: data.cible,
+        typeEvenement: sinistre.typeEvenement,
+        statut: sinistre.statut,
+        montantRegle: sinistre.montantRegle,
+      },
+    });
+    // Analyse anti-fraude IA, comme pour une déclaration client — indicative, ne bloque jamais.
+    analyserSinistreIA(sinistre.id).catch((e) => console.error("[fraudeIA]", e));
+    const [enrichi] = await enrichirSinistres([sinistre]);
+    res.status(201).json(enrichi);
   })
 );
 

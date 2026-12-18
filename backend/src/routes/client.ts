@@ -33,7 +33,8 @@ import { analyserSinistreIA } from "../services/fraudeIA.js";
 export const clientRouter = Router();
 clientRouter.use(requireAuth("client"));
 
-function numeroSinistre(produitCode: string, id: string) {
+/** Numéro de sinistre lisible — partagé avec la déclaration admin (routes/assurancesBranche.ts). */
+export function numeroSinistre(produitCode: string, id: string) {
   const annee = new Date().getFullYear();
   return `SIN-${produitCode.toUpperCase()}-${annee}-${id.slice(0, 8).toUpperCase()}`;
 }
