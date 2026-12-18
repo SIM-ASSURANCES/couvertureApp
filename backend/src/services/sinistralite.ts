@@ -34,24 +34,34 @@ export interface Sinistralite {
   annee: number | null;
   global: Omit<LigneSinistralite, "code" | "libelle">;
   parProduit: LigneSinistralite[];
+  /**
+   * Sinistres DÉCLARÉS (datés par leur survenance) sur la période, rejetés exclus — indicateur
+   * « Nombre de sinistres » du tableau de bord (2026-12-18). `global.nombreSinistres` ne compte,
+   * lui, que les sinistres réglés (base du coût moyen et du S/P).
+   */
+  declares: { total: number; enCours: number; regles: number; rejetes: number };
 }
 
-function bornesAnnee(annee: number | null): { gte: Date; lt: Date } | undefined {
+/** Période de calcul : bornes inclusive (gte) / exclusive (lt), chacune facultative. */
+export type PeriodeSinistralite = { gte?: Date; lt?: Date } | undefined;
+
+export function bornesAnnee(annee: number | null): PeriodeSinistralite {
   if (annee == null) return undefined;
   return { gte: new Date(Date.UTC(annee, 0, 1)), lt: new Date(Date.UTC(annee + 1, 0, 1)) };
 }
 
 const ratio = (sinistres: number, primes: number) => (primes > 0 ? sinistres / primes : null);
 
-export async function calculerSinistralite(annee: number | null): Promise<Sinistralite> {
-  const periode = bornesAnnee(annee);
+export async function calculerSinistralite(annee: number | null, periodeLibre?: PeriodeSinistralite): Promise<Sinistralite> {
+  // Période libre (filtre Du/Au du tableau de bord) prioritaire sur l'année.
+  const periode = periodeLibre && (periodeLibre.gte || periodeLibre.lt) ? periodeLibre : bornesAnnee(annee);
   const produits = await prisma.produit.findMany({
     where: produitsDeGestion(),
     select: { id: true, code: true, libelle: true },
   });
   const ids = produits.map((p) => p.id);
 
-  const [primesGeneriques, incendie, accident, sinistres] = await Promise.all([
+  const [primesGeneriques, incendie, accident, sinistres, parStatut] = await Promise.all([
     // Somme par produit en base (une jointure) plutôt que le rapatriement de chaque échéance.
     ids.length === 0
       ? Promise.resolve([] as { produitId: string; total: bigint | null }[])
@@ -61,7 +71,8 @@ export async function calculerSinistralite(annee: number | null): Promise<Sinist
           JOIN "Souscription" s ON s."id" = p."souscriptionId"
           WHERE p."statut" = 'paye'
             AND s."produitId" IN (${Prisma.join(ids)})
-            ${periode ? Prisma.sql`AND p."datePaiement" >= ${periode.gte} AND p."datePaiement" < ${periode.lt}` : Prisma.empty}
+            ${periode?.gte ? Prisma.sql`AND p."datePaiement" >= ${periode.gte}` : Prisma.empty}
+            ${periode?.lt ? Prisma.sql`AND p."datePaiement" < ${periode.lt}` : Prisma.empty}
           GROUP BY s."produitId"`,
     prisma.souscriptionIncendie.aggregate({
       where: { statut: "complet", createdAt: periode },
@@ -74,6 +85,11 @@ export async function calculerSinistralite(annee: number | null): Promise<Sinist
     prisma.sinistreRelax.findMany({
       where: { statut: "traite", montantRegle: { not: null }, dateReglement: periode },
       select: { produitType: true, montantRegle: true, souscription: { select: { produitId: true } } },
+    }),
+    prisma.sinistreRelax.groupBy({
+      by: ["statut"],
+      where: { dateSurvenance: periode },
+      _count: true,
     }),
   ]);
 
@@ -118,8 +134,17 @@ export async function calculerSinistralite(annee: number | null): Promise<Sinist
   const primes = parProduit.reduce((t, l) => t + l.primes, 0);
   const totalSinistres = parProduit.reduce((t, l) => t + l.sinistres, 0);
   const nombreSinistres = parProduit.reduce((t, l) => t + l.nombreSinistres, 0);
+  const compte = (st: string) => parStatut.find((g) => g.statut === st)?._count ?? 0;
+  const rejetes = compte("rejete");
+  const tousStatuts = parStatut.reduce((t, g) => t + g._count, 0);
   return {
-    annee,
+    annee: periodeLibre && (periodeLibre.gte || periodeLibre.lt) ? null : annee,
+    declares: {
+      total: tousStatuts - rejetes,
+      enCours: compte("declare") + compte("en_cours"),
+      regles: compte("traite"),
+      rejetes,
+    },
     global: { primes, sinistres: totalSinistres, nombreSinistres, ratio: ratio(totalSinistres, primes) },
     parProduit,
   };

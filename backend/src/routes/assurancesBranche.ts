@@ -1107,13 +1107,23 @@ assurancesBrancheRouter.post(
   })
 );
 
-/** Ratio S/P (sinistres réglés / primes encaissées), global et par produit ; `?annee=2026` ou toutes années. */
+/** Ratio S/P (sinistres réglés / primes encaissées), global et par produit ; `?annee=2026`, `?from=&to=` (tableau de bord) ou toutes années. */
 assurancesBrancheRouter.get(
   "/sinistralite",
   asyncHandler(async (req, res) => {
     const brut = typeof req.query.annee === "string" ? Number(req.query.annee) : NaN;
     const annee = Number.isInteger(brut) && brut >= 2000 && brut <= 2100 ? brut : null;
-    res.json(await calculerSinistralite(annee));
+    // Filtre Du/Au du tableau de bord (AAAA-MM-JJ), mêmes bornes que parseFiltres : jour de fin inclus.
+    const jour = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    const from = jour(req.query.from);
+    const to = jour(req.query.to);
+    const periode = from || to
+      ? {
+          gte: from ? new Date(`${from}T00:00:00`) : undefined,
+          lt: to ? new Date(new Date(`${to}T00:00:00`).getTime() + 24 * 3600 * 1000) : undefined,
+        }
+      : undefined;
+    res.json(await calculerSinistralite(annee, periode));
   })
 );
 

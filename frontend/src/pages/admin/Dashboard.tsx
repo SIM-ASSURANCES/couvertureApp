@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Store, ShieldCheck, Wallet, ArrowUpRight, TrendingUp, Receipt, FileText, HeartPulse, Coins, Trophy } from "lucide-react";
+import { Store, ShieldCheck, Wallet, ArrowUpRight, TrendingUp, Receipt, FileText, HeartPulse, Coins, Trophy, AlertTriangle, Calculator, Percent } from "lucide-react";
 import { BadgeAssurance, OptionsAssurances, type SousBrancheAssurance } from "../../components/BadgeAssurance";
 import {
   PageHeader,
@@ -50,6 +50,20 @@ interface Overview {
     partenaireNom: string;
     statut: string;
   }[];
+}
+
+/** Indicateurs de sinistralité (GET /assurances-branche/sinistralite), voir services/sinistralite.ts. */
+interface Sinistralite {
+  global: { primes: number; sinistres: number; nombreSinistres: number; ratio: number | null };
+  declares: { total: number; enCours: number; regles: number; rejetes: number };
+}
+
+/** Couleur du S/P : vert ≤ 40 %, orange ≤ 70 %, rouge au-delà (mêmes seuils que la page Sinistres). */
+function couleurSP(r: number | null): { color: string; bg: string } {
+  if (r === null) return { color: "#64748b", bg: "#f1f5f9" };
+  if (r > 0.7) return { color: "#b91c1c", bg: "#fdecec" };
+  if (r > 0.4) return { color: "#b45309", bg: "#fdf3e3" };
+  return { color: "#15803d", bg: "#e8f6ec" };
 }
 
 export default function AdminDashboard() {
@@ -114,6 +128,14 @@ export default function AdminDashboard() {
   const produitLePlusVendu = classement?.[0] ?? null;
   const produitProductionLabel =
     (catalogue ?? []).find((p) => p.code === produitProduction)?.libelle || "Tous produits";
+
+  // Sinistralité — même période (from/to) que le reste du tableau de bord.
+  const { data: sinistralite, loading: sinistraliteLoading } = useFetch<Sinistralite>(
+    `/assurances-branche/sinistralite${classementQs ? `?${classementQs}` : ""}`
+  );
+  const sinistresRegles = sinistralite?.global.nombreSinistres ?? 0;
+  const coutMoyen = sinistresRegles > 0 ? Math.round((sinistralite?.global.sinistres ?? 0) / sinistresRegles) : null;
+  const ratioSP = sinistralite?.global.ratio ?? null;
 
   const recentParams = new URLSearchParams();
   // Seules les souscriptions confirmées apparaissent ici — celles en attente
@@ -225,6 +247,61 @@ export default function AdminDashboard() {
             />
           </div>
         )}
+      </Card>
+
+      {/* Sinistralité — même période que ci-dessus */}
+      <Card
+        title="Sinistralité"
+        style={{ marginTop: 16 }}
+        extra={
+          <Link className="muted" to="/admin/sinistres" style={{ fontSize: 13 }}>
+            Voir les sinistres <ArrowUpRight size={13} style={{ verticalAlign: -2 }} />
+          </Link>
+        }
+      >
+        {sinistraliteLoading && !sinistralite ? (
+          <Loader />
+        ) : sinistralite ? (
+          <>
+            <div className="stat-grid stat-grid-compact" style={{ "--stat-cols": 4 } as React.CSSProperties}>
+              <StatCard
+                icon={<AlertTriangle size={20} />}
+                label="Nombre de sinistres"
+                value={nb(sinistralite.declares.total)}
+                trend={`dont ${nb(sinistralite.declares.regles)} réglé${sinistralite.declares.regles > 1 ? "s" : ""} · ${nb(sinistralite.declares.enCours)} en cours`}
+                color="#b91c1c"
+                bg="#fdecec"
+              />
+              <StatCard
+                icon={<Wallet size={20} />}
+                label="Coût total des sinistres"
+                value={fcfa(sinistralite.global.sinistres)}
+                trend={`${nb(sinistresRegles)} sinistre${sinistresRegles > 1 ? "s" : ""} réglé${sinistresRegles > 1 ? "s" : ""}`}
+                color="#b45309"
+                bg="#fdf3e3"
+              />
+              <StatCard
+                icon={<Calculator size={20} />}
+                label="Coût moyen d'un sinistre"
+                value={coutMoyen === null ? "—" : fcfa(coutMoyen)}
+                trend="Coût total ÷ sinistres réglés"
+                color="#7c3aed"
+                bg="#f3eefe"
+              />
+              <StatCard
+                icon={<Percent size={20} />}
+                label="Ratio S/P"
+                value={ratioSP === null ? "—" : `${(ratioSP * 100).toFixed(1)} %`}
+                trend={`Sinistres ÷ primes encaissées (${fcfa(sinistralite.global.primes)})`}
+                {...couleurSP(ratioSP)}
+              />
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
+              Nombre de sinistres : déclarations dont la survenance tombe dans la période, rejetées exclues. Coût, coût moyen et S/P :
+              sinistres réglés dans la période (montant saisi sur la page Sinistres), rapportés aux primes encaissées sur la même période.
+            </div>
+          </>
+        ) : null}
       </Card>
 
       {loading && <Loader />}
