@@ -35,20 +35,46 @@ const SignaturePad = forwardRef<SignaturePadHandle, Props>(function SignaturePad
     return canvasRef.current?.getContext("2d") ?? null;
   }
 
+  // Correctif iPhone (2026-12-28) : Safari iOS émet un événement `resize` à
+  // chaque repli/dépli de la barre d'adresse (simple défilement), et réaffecter
+  // canvas.width EFFACE le dessin, même à taille identique. La signature
+  // disparaissait donc à l'écran alors que le pavé la croyait encore présente
+  // (envoi d'une signature vide). On ne redimensionne plus que si la taille
+  // change réellement (rotation, fenêtre), en recopiant le dessin existant.
   function resizeCanvas() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ratio = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * ratio;
-    canvas.height = rect.height * ratio;
+    const largeur = Math.round(rect.width * ratio);
+    const hauteur = Math.round(rect.height * ratio);
+    if (largeur === 0 || hauteur === 0) return;
+    if (canvas.width === largeur && canvas.height === hauteur) return;
+
+    let copie: HTMLCanvasElement | null = null;
+    if (canvas.width > 0 && canvas.height > 0) {
+      copie = document.createElement("canvas");
+      copie.width = canvas.width;
+      copie.height = canvas.height;
+      copie.getContext("2d")?.drawImage(canvas, 0, 0);
+    }
+
+    canvas.width = largeur;
+    canvas.height = hauteur;
     const ctx = context();
     if (ctx) {
+      if (copie) ctx.drawImage(copie, 0, 0, largeur, hauteur);
       ctx.scale(ratio, ratio);
       ctx.lineWidth = 2;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.strokeStyle = "#0f1b2d";
+    }
+    if (copie) {
+      // Libère tout de suite la mémoire du canvas temporaire (Safari iOS
+      // plafonne la mémoire totale des canvas d'une page).
+      copie.width = 0;
+      copie.height = 0;
     }
   }
 
@@ -125,6 +151,7 @@ const SignaturePad = forwardRef<SignaturePadHandle, Props>(function SignaturePad
         onPointerMove={move}
         onPointerUp={end}
         onPointerLeave={end}
+        onPointerCancel={end}
       />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
         <span className="muted" style={{ fontSize: 12 }}>Signez avec le doigt ou la souris.</span>
