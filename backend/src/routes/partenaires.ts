@@ -15,7 +15,8 @@ import {
 import { notifyAdmins } from "../services/notifications.js";
 import { commissionTotaleAgentsDuPartenaire } from "../services/commission.js";
 import { genererCleApi, SCOPES_API, EVENEMENTS_WEBHOOK } from "../apiKey.js";
-import { emettreWebhook, webhookUrlValide } from "../services/partnerWebhook.js";
+import { emettreWebhook } from "../services/partnerWebhook.js";
+import { apiKeyCreateSchema, apiKeyPatchSchema, creerCleApi, ErreurCleApi, modifierCleApi, vueCleApi } from "../services/clesApiPartenaire.js";
 import { attribuerIdentifiantPartenaire, categorieValide, CategorieVerrouilleeError } from "../services/identifiantsPartenaires.js";
 import { SANS_IMAGES_HISTORIQUE } from "../services/allegement.js";
 import { orangeMoneyDisponible, orangeMoneySandboxDisponible } from "../services/orangeMoney.js";
@@ -1243,73 +1244,13 @@ partenairesRouter.post(
 // (révocation immédiate, sans période de grâce).
 // ─────────────────────────────────────────────────────────────────────
 
-const scopeEnum = z.enum([...SCOPES_API] as [string, ...string[]]);
-const evenementWebhookEnum = z.enum([...EVENEMENTS_WEBHOOK] as [string, ...string[]]);
+// Schémas, projection publique et règles de création/modification : services/clesApiPartenaire.ts
+// (partagés avec la page « API » du Super Administrateur global, routes/clesApi.ts).
 
-const apiKeyCreateSchema = z.object({
-  label: z.string().min(1).max(120),
-  environnement: z.enum(["live", "test"]).default("live"),
-  scopes: z.array(scopeEnum).min(1),
-  ipAllowlist: z.array(z.string().min(1).max(64)).max(50).default([]),
-  expireAt: z.string().datetime().optional(),
-  webhookUrl: z
-    .string()
-    .url()
-    .refine(webhookUrlValide, "URL webhook invalide (HTTPS et hôte public requis).")
-    .optional(),
-  webhookEvents: z.array(evenementWebhookEnum).default([]),
-});
-
-const apiKeyPatchSchema = z.object({
-  label: z.string().min(1).max(120).optional(),
-  scopes: z.array(scopeEnum).min(1).optional(),
-  ipAllowlist: z.array(z.string().min(1).max(64)).max(50).optional(),
-  expireAt: z.string().datetime().nullable().optional(),
-  webhookUrl: z
-    .string()
-    .url()
-    .refine(webhookUrlValide, "URL webhook invalide (HTTPS et hôte public requis).")
-    .nullable()
-    .optional(),
-  webhookEvents: z.array(evenementWebhookEnum).optional(),
-  regenererWebhookSecret: z.boolean().optional(),
-});
-
-/** Projection publique d'une clé : jamais le secret, jamais le hash. */
-function vueCleApi(c: {
-  id: string;
-  canal: string;
-  label: string;
-  prefix: string;
-  environnement: string;
-  scopes: string[];
-  ipAllowlist: string[];
-  statut: string;
-  webhookUrl: string | null;
-  webhookSecret: string | null;
-  webhookEvents: string[];
-  dernierUsageAt: Date | null;
-  expireAt: Date | null;
-  createdAt: Date;
-  revokedAt: Date | null;
-}) {
-  return {
-    id: c.id,
-    canal: c.canal,
-    label: c.label,
-    prefix: c.prefix,
-    environnement: c.environnement,
-    scopes: c.scopes,
-    ipAllowlist: c.ipAllowlist,
-    statut: c.statut,
-    webhookUrl: c.webhookUrl,
-    webhookEvents: c.webhookEvents,
-    webhookSecretDefini: !!c.webhookSecret,
-    dernierUsageAt: c.dernierUsageAt,
-    expireAt: c.expireAt,
-    createdAt: c.createdAt,
-    revokedAt: c.revokedAt,
-  };
+/** Traduit une ErreurCleApi en réponse HTTP ; relance toute autre erreur. */
+function repondreErreurCle(e: unknown, res: import("express").Response) {
+  if (e instanceof ErreurCleApi) return res.status(e.status).json({ error: e.message });
+  throw e;
 }
 
 /** Clé API active du partenaire (ou `null`). */
@@ -1336,53 +1277,13 @@ partenairesRouter.post(
   "/:id/api-key",
   requireSuperAdminBranche("INCENDIE_ACCIDENT"),
   asyncHandler(async (req: AuthedRequest, res) => {
-    const p = await prisma.partenaire.findUnique({ where: { id: req.params.id } });
-    if (!p) return res.status(404).json({ error: "Introuvable" });
-    if (p.orangeMoneyOnly) {
-      return res.status(403).json({ error: "Ce partenaire est limité aux produits Orange Money via API." });
-    }
     const data = apiKeyCreateSchema.parse(req.body);
-
-    const { secret, prefix, hash } = genererCleApi(data.environnement);
-    const webhookSecret = data.webhookUrl ? randomBytes(32).toString("hex") : null;
-
-    const cle = await prisma.$transaction(async (tx) => {
-      await tx.partnerApiKey.updateMany({
-        where: { partenaireId: p.id, statut: "active", canal: "standard" },
-        data: { statut: "revoquee", revokedAt: new Date() },
-      });
-      return tx.partnerApiKey.create({
-        data: {
-          partenaireId: p.id,
-          label: data.label,
-          prefix,
-          hash,
-          environnement: data.environnement,
-          canal: "standard",
-          scopes: data.scopes,
-          ipAllowlist: data.ipAllowlist,
-          expireAt: data.expireAt ? new Date(data.expireAt) : null,
-          webhookUrl: data.webhookUrl ?? null,
-          webhookSecret,
-          webhookEvents: data.webhookEvents,
-        },
-      });
-    });
-
-    await logAction({
-      adminId: req.user!.sub,
-      typeAction: "creation",
-      objetType: "partner_api_key",
-      objetId: cle.id,
-      valeurApres: {
-        partenaireId: p.id,
-        prefix,
-        environnement: data.environnement,
-        scopes: data.scopes,
-      },
-    });
-
-    res.status(201).json({ ...vueCleApi(cle), secret, webhookSecret });
+    try {
+      const { cle, secret, webhookSecret } = await creerCleApi(req.user!.sub, req.params.id, "standard", data);
+      res.status(201).json({ ...vueCleApi(cle), secret, webhookSecret });
+    } catch (e) {
+      repondreErreurCle(e, res);
+    }
   })
 );
 
@@ -1399,51 +1300,12 @@ partenairesRouter.patch(
     });
     if (!cle) return res.status(404).json({ error: "Aucune clé API active pour ce partenaire" });
     const data = apiKeyPatchSchema.parse(req.body);
-
-    // `undefined` = champ non transmis (on garde) ; `null` = retrait explicite.
-    const urlFinale = data.webhookUrl === undefined ? cle.webhookUrl : data.webhookUrl;
-    let nouveauWebhookSecret: string | null | undefined;
-    if (!urlFinale) {
-      nouveauWebhookSecret = null; // pas d'URL → pas de secret
-    } else if (data.regenererWebhookSecret || !cle.webhookSecret) {
-      nouveauWebhookSecret = randomBytes(32).toString("hex");
+    try {
+      const { cle: updated, webhookSecret } = await modifierCleApi(req.user!.sub, cle, data);
+      res.json({ ...vueCleApi(updated), ...(webhookSecret ? { webhookSecret } : {}) });
+    } catch (e) {
+      repondreErreurCle(e, res);
     }
-
-    const updated = await prisma.partnerApiKey.update({
-      where: { id: cle.id },
-      data: {
-        label: data.label ?? undefined,
-        scopes: data.scopes ?? undefined,
-        ipAllowlist: data.ipAllowlist ?? undefined,
-        expireAt:
-          data.expireAt === undefined
-            ? undefined
-            : data.expireAt === null
-              ? null
-              : new Date(data.expireAt),
-        webhookUrl: data.webhookUrl === undefined ? undefined : data.webhookUrl,
-        webhookEvents: data.webhookEvents ?? undefined,
-        webhookSecret: nouveauWebhookSecret === undefined ? undefined : nouveauWebhookSecret,
-      },
-    });
-
-    await logAction({
-      adminId: req.user!.sub,
-      typeAction: "modification",
-      objetType: "partner_api_key",
-      objetId: updated.id,
-      valeurApres: {
-        scopes: updated.scopes,
-        ipAllowlist: updated.ipAllowlist,
-        webhookUrl: updated.webhookUrl,
-        expireAt: updated.expireAt,
-      },
-    });
-
-    res.json({
-      ...vueCleApi(updated),
-      ...(nouveauWebhookSecret ? { webhookSecret: nouveauWebhookSecret } : {}),
-    });
   })
 );
 
@@ -1509,39 +1371,21 @@ partenairesRouter.post(
   "/:id/api-key-orange-money",
   requireSuperAdmin,
   asyncHandler(async (req: AuthedRequest, res) => {
-    const partenaire = await prisma.partenaire.findUnique({ where: { id: req.params.id } });
-    if (!partenaire) return res.status(404).json({ error: "Introuvable" });
     const data = z.object({
       environnement: z.enum(["live", "test"]).default("test"),
       label: z.string().min(1).max(120).default("API Orange Money"),
     }).parse(req.body ?? {});
-    const cleGeneree = genererCleApi(data.environnement);
-    const cle = await prisma.$transaction(async (tx) => {
-      await tx.partnerApiKey.updateMany({
-        where: { partenaireId: partenaire.id, statut: "active", canal: "orange_money" },
-        data: { statut: "revoquee", revokedAt: new Date() },
+    try {
+      const { cle, secret } = await creerCleApi(req.user!.sub, req.params.id, "orange_money", {
+        ...data,
+        scopes: [...SCOPES_API],
+        ipAllowlist: [],
+        webhookEvents: [],
       });
-      return tx.partnerApiKey.create({
-        data: {
-          partenaireId: partenaire.id,
-          label: data.label,
-          prefix: cleGeneree.prefix,
-          hash: cleGeneree.hash,
-          environnement: data.environnement,
-          canal: "orange_money",
-          scopes: ["catalogue:read", "souscriptions:write", "souscriptions:read", "documents:read"],
-          webhookEvents: [...EVENEMENTS_WEBHOOK],
-        },
-      });
-    });
-    await logAction({
-      adminId: req.user!.sub,
-      typeAction: "creation",
-      objetType: "partner_api_key",
-      objetId: cle.id,
-      valeurApres: { partenaireId: partenaire.id, canal: "orange_money", prefix: cleGeneree.prefix },
-    });
-    res.status(201).json({ ...vueCleApi(cle), secret: cleGeneree.secret });
+      res.status(201).json({ ...vueCleApi(cle), secret });
+    } catch (e) {
+      repondreErreurCle(e, res);
+    }
   })
 );
 

@@ -42,6 +42,7 @@ const Contrats = lazy(() => import("./pages/admin/Contrats"));
 const Sinistres = lazy(() => import("./pages/admin/Sinistres"));
 const Performance = lazy(() => import("./pages/admin/Performance"));
 const Journal = lazy(() => import("./pages/admin/Journal"));
+const ApiPartenaires = lazy(() => import("./pages/admin/ApiPartenaires"));
 const Administrateurs = lazy(() => import("./pages/admin/Administrateurs"));
 const Parametres = lazy(() => import("./pages/admin/Parametres"));
 const AdminProfil = lazy(() => import("./pages/admin/Profil"));
@@ -138,6 +139,7 @@ export default function App() {
               <Route path="sinistres" element={<Sinistres />} />
               <Route path="performance" element={<Performance />} />
               <Route path="journal" element={<Journal />} />
+              <Route path="api" element={<ApiPartenaires />} />
               <Route path="administrateurs" element={<Administrateurs />} />
               <Route path="parametres" element={<Parametres />} />
               <Route path="profil" element={<AdminProfil />} />

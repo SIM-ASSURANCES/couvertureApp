@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   TrendingUp,
   ScrollText,
+  KeyRound,
   Users,
   Settings,
   QrCode,
@@ -106,6 +107,8 @@ export const adminNav: AdminNavEntry[] = [
     items: [
       { to: "/admin/journal", label: "Journal d'activité", icon: ScrollText },
       { to: "/admin/administrateurs", label: "Administrateurs", icon: Users },
+      // Clés de l'API partenaire — Super Administrateur global seulement (filtré dans AdminLayout).
+      { to: "/admin/api", label: "API", icon: KeyRound },
       { to: "/admin/parametres", label: "Paramètres", icon: Settings },
     ],
   },

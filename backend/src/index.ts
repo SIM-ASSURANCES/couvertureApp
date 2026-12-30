@@ -13,6 +13,7 @@ import { rejouerCartesNoveliaEnAttente } from "./services/novelia.js";
 import { authRouter } from "./routes/auth.js";
 import { santePiecesRouter } from "./routes/santePieces.js";
 import { partenairesRouter } from "./routes/partenaires.js";
+import { clesApiRouter } from "./routes/clesApi.js";
 import { souscriptionsRouter } from "./routes/souscriptions.js";
 import { statsRouter } from "./routes/stats.js";
 import { journalRouter } from "./routes/journal.js";
@@ -123,6 +124,8 @@ app.use("/api/public", publicLimiter, publicRouter);
 // dont le lien/QR a été scanné — voir routes/imf.ts::publicImfRouter.
 app.use("/api/public/imf", publicLimiter, publicImfRouter);
 app.use("/api/partenaires", partenairesRouter);
+// Page « API » : toutes les clés de l'API partenaire — Super Administrateur global seulement (garde dans le routeur).
+app.use("/api/cles-api", clesApiRouter);
 // Incendie/Accident et Relax sont deux branches métier distinctes : ces routeurs
 // exposent des données exclusives à chacune, donc restreints à l'admin ayant la
 // branche correspondante (un SUPER_ADMIN a toujours accès aux deux).

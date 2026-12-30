@@ -31,6 +31,7 @@ export default function AdminLayout() {
         ...entry,
         items: entry.items.filter((item) => {
           if (item.to === "/admin/journal") return false;
+          if (item.to === "/admin/api") return false;
           if (item.to === "/admin/parametres") return branches?.includes("INCENDIE_ACCIDENT");
           return true;
         }),
