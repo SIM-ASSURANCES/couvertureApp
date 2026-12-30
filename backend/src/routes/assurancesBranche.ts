@@ -26,6 +26,7 @@ import {
 } from "../services/correctionIdentite.js";
 import { construireExportSim, lireFiltresExportSim } from "../services/exportFormatSim.js";
 import { calculerSinistralite } from "../services/sinistralite.js";
+import { classementPartenaires, evolutionMensuelle } from "../services/tableauDeBord.js";
 import { analyserSinistreIA } from "../services/fraudeIA.js";
 import { numeroSinistre } from "./client.js";
 
@@ -1184,6 +1185,23 @@ assurancesBrancheRouter.get(
         }
       : undefined;
     res.json(await calculerSinistralite(annee, periode));
+  })
+);
+
+/**
+ * Graphiques du tableau de bord (refonte visuelle 2026-12-30) : évolution des 12 derniers mois
+ * (indépendante du filtre Du/Au, toujours glissante) et top 8 des partenaires sur la période.
+ * `?sousBranche=` filtre les deux (bouton « Assurance » du tableau de bord).
+ */
+assurancesBrancheRouter.get(
+  "/tableau-de-bord/graphiques",
+  asyncHandler(async (req, res) => {
+    const f = parseFiltres(req.query as Record<string, string | undefined>);
+    const [evolution, partenaires] = await Promise.all([
+      evolutionMensuelle(12, f.sousBranche),
+      classementPartenaires({ gte: f.from, lte: f.to }, f.sousBranche, 8),
+    ]);
+    res.json({ evolution, partenaires });
   })
 );
 

@@ -1,0 +1,540 @@
+/* Tableau de bord admin — style « cockpit » sombre (refonte 2026-12-30), aux couleurs SIM :
+   bleu nuit #16215e (fond), bleu SIM #004b9c, bleu ciel #51aee2. Tout est préfixé .cockpit
+   pour ne rien changer au reste de l'espace admin (clair). */
+.cockpit {
+  --ck-fond: #0b1440;
+  --ck-nuit: #16215e;
+  --ck-panneau: rgba(22, 33, 94, 0.55);
+  --ck-panneau-plein: #131d55;
+  --ck-trait: rgba(81, 174, 226, 0.16);
+  --ck-trait-fort: rgba(81, 174, 226, 0.32);
+  --ck-texte: #eef4fc;
+  --ck-texte-2: #a9bbd6;
+  --ck-texte-3: #7d93b4;
+  --ck-ciel: #51aee2;
+  --ck-sim: #004b9c;
+  --ck-royal: #2f80e0;
+  --ck-hausse: #3fd68f;
+  --ck-baisse: #ff6b6b;
+  --ck-accidents: #51aee2;
+  --ck-dommages: #f5a524;
+  --ck-sante: #34d399;
+
+  position: relative;
+  margin-top: 8px;
+  padding: 24px;
+  border-radius: 22px;
+  color: var(--ck-texte);
+  background:
+    radial-gradient(900px 420px at 18% -10%, rgba(0, 75, 156, 0.55), transparent 70%),
+    radial-gradient(700px 380px at 100% 110%, rgba(81, 174, 226, 0.18), transparent 70%),
+    linear-gradient(160deg, var(--ck-nuit) 0%, var(--ck-fond) 60%, #070d2e 100%);
+  box-shadow: 0 18px 48px rgba(11, 20, 64, 0.35);
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+
+/* En-tête */
+.ck-entete {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.ck-entete h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ck-entete p {
+  margin: 4px 0 0;
+  color: var(--ck-texte-2);
+  font-size: 13.5px;
+}
+.ck-periode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--ck-trait-fort);
+  background: rgba(81, 174, 226, 0.08);
+  color: var(--ck-ciel);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Grille principale : contenu + colonne de filtres */
+.ck-grille {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 20px;
+  align-items: start;
+}
+.ck-colonne {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Cartes KPI lumineuses */
+.ck-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+.ck-kpi {
+  --lueur: var(--ck-ciel);
+  position: relative;
+  padding: 18px 18px 16px;
+  border-radius: 16px;
+  border: 1.5px solid color-mix(in srgb, var(--lueur) 70%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--lueur) 12%, transparent), transparent 70%),
+    var(--ck-panneau-plein);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lueur) 10%, transparent),
+    0 0 22px color-mix(in srgb, var(--lueur) 28%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--lueur) 10%, transparent);
+  min-width: 0;
+}
+.ck-kpi-titre {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ck-texte-2);
+  letter-spacing: 0.01em;
+}
+.ck-kpi-titre svg {
+  color: var(--lueur);
+}
+.ck-kpi-titre .ck-fleche svg {
+  color: inherit;
+}
+.ck-kpi-valeur {
+  margin-top: 12px;
+  min-width: 0;
+}
+.ck-kpi-valeur strong {
+  font-size: clamp(19px, 1.55vw, 27px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ck-kpi-valeur small {
+  font-size: 0.5em;
+  font-weight: 700;
+  color: var(--ck-texte-2);
+  margin-left: 4px;
+}
+.ck-fleche {
+  flex-shrink: 0;
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.ck-fleche.hausse {
+  color: var(--ck-hausse);
+  background: rgba(63, 214, 143, 0.12);
+}
+.ck-fleche.baisse {
+  color: var(--ck-baisse);
+  background: rgba(255, 107, 107, 0.12);
+}
+.ck-kpi-tendance {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--ck-texte-3);
+}
+.ck-kpi-tendance b {
+  font-weight: 700;
+}
+.ck-kpi-tendance .hausse {
+  color: var(--ck-hausse);
+}
+.ck-kpi-tendance .baisse {
+  color: var(--ck-baisse);
+}
+.ck-pastille {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* Panneaux */
+.ck-panneau {
+  border-radius: 16px;
+  border: 1px solid var(--ck-trait);
+  background: var(--ck-panneau);
+  min-width: 0;
+}
+.ck-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 18px 0;
+}
+.ck-panneau-tete h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.ck-panneau-corps {
+  padding: 14px 18px 18px;
+}
+.ck-note {
+  font-size: 12px;
+  color: var(--ck-texte-3);
+  margin-top: 10px;
+}
+.ck-lien {
+  font-size: 12.5px;
+  color: var(--ck-ciel);
+  font-weight: 600;
+}
+.ck-lien:hover {
+  text-decoration: underline;
+}
+
+.ck-graphes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+/* Bascule Primes / Souscriptions */
+.ck-bascule {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(7, 13, 46, 0.6);
+  border: 1px solid var(--ck-trait);
+}
+.ck-bascule button {
+  border: 0;
+  background: transparent;
+  color: var(--ck-texte-2);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.ck-bascule button[aria-pressed="true"] {
+  background: var(--ck-sim);
+  color: #fff;
+}
+
+/* Graphique d'évolution */
+.ck-courbes {
+  position: relative;
+}
+.ck-courbes svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ck-legende {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ck-texte-2);
+  margin-top: 6px;
+}
+.ck-legende span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ck-legende i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.ck-infobulle {
+  position: absolute;
+  top: 6px;
+  pointer-events: none;
+  min-width: 170px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(7, 13, 46, 0.94);
+  border: 1px solid var(--ck-trait-fort);
+  font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.ck-infobulle strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+}
+.ck-infobulle div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ck-texte-2);
+}
+.ck-infobulle div b {
+  color: var(--ck-texte);
+}
+
+/* Barres des partenaires */
+.ck-barres {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.ck-barre {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.ck-barre-nom {
+  color: var(--ck-texte-2);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ck-barre-piste {
+  position: relative;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(81, 174, 226, 0.06);
+}
+.ck-barre-plein {
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--ck-sim), var(--ck-royal) 45%, var(--ck-ciel));
+  box-shadow: 0 0 14px rgba(81, 174, 226, 0.25);
+  transition: width 0.5s ease;
+}
+.ck-barre-valeur {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ck-texte);
+  white-space: nowrap;
+}
+.ck-vide {
+  padding: 36px 8px;
+  text-align: center;
+  color: var(--ck-texte-3);
+  font-size: 13px;
+}
+
+/* Tuiles des panneaux secondaires */
+.ck-tuiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.ck-tuile {
+  --teinte: var(--ck-ciel);
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(7, 13, 46, 0.45);
+  border: 1px solid var(--ck-trait);
+  border-top: 2px solid var(--teinte);
+  min-width: 0;
+}
+.ck-tuile-titre {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ck-texte-2);
+}
+.ck-tuile-titre svg {
+  color: var(--teinte);
+  flex-shrink: 0;
+}
+.ck-tuile-valeur {
+  margin-top: 8px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.ck-tuile-detail {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ck-texte-3);
+}
+
+/* Colonne de filtres */
+.ck-filtres {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 90px;
+}
+.ck-filtre {
+  --teinte: var(--ck-ciel);
+  padding: 14px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--teinte) 55%, transparent);
+  background: var(--ck-panneau-plein);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--teinte) 16%, transparent);
+}
+.ck-filtre h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ck-trait);
+  font-size: 14px;
+  font-weight: 700;
+}
+.ck-filtre h3 svg {
+  color: var(--teinte);
+}
+.ck-puces {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ck-puce {
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ck-texte-2);
+  background: rgba(7, 13, 46, 0.5);
+  border: 1px solid var(--ck-trait-fort);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.ck-puce:hover {
+  color: var(--ck-texte);
+  border-color: var(--teinte, var(--ck-ciel));
+}
+.ck-puce[aria-pressed="true"] {
+  color: #fff;
+  background: color-mix(in srgb, var(--teinte, var(--ck-ciel)) 30%, #0b1440);
+  border-color: var(--teinte, var(--ck-ciel));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--teinte, var(--ck-ciel)) 30%, transparent);
+}
+.ck-dates {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ck-dates label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ck-texte-3);
+}
+
+/* Champs de saisie en thème sombre */
+.cockpit .input,
+.cockpit .select {
+  background: rgba(7, 13, 46, 0.6);
+  border-color: var(--ck-trait-fort);
+  color: var(--ck-texte);
+  color-scheme: dark;
+}
+.cockpit .input:focus,
+.cockpit .select:focus {
+  border-color: var(--ck-ciel);
+  box-shadow: 0 0 0 3px rgba(81, 174, 226, 0.2);
+}
+.cockpit .select option {
+  background: var(--ck-panneau-plein);
+  color: var(--ck-texte);
+}
+.cockpit button:focus-visible,
+.cockpit a:focus-visible {
+  outline: 2px solid var(--ck-ciel);
+  outline-offset: 2px;
+}
+
+/* Tableau des dernières souscriptions */
+.cockpit .table-wrap {
+  border-top: 1px solid var(--ck-trait);
+}
+.cockpit .tbl thead th {
+  background: rgba(7, 13, 46, 0.55);
+  color: var(--ck-texte-3);
+  border-bottom-color: var(--ck-trait);
+}
+.cockpit .tbl tbody td {
+  border-bottom-color: var(--ck-trait);
+  color: var(--ck-texte);
+}
+.cockpit .tbl tbody tr:hover {
+  background: rgba(81, 174, 226, 0.06);
+}
+.cockpit .muted,
+.cockpit .empty {
+  color: var(--ck-texte-3);
+}
+
+@container (max-width: 1000px) {
+  .ck-grille {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ck-filtres {
+    position: static;
+    order: -1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+  .ck-puces {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .ck-puce {
+    padding: 6px 12px;
+  }
+  .ck-dates {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+}
+@container (max-width: 820px) {
+  .ck-graphes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .cockpit {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .ck-barre {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ck-barre-plein,
+  .ck-puce {
+    transition: none;
+  }
+}
