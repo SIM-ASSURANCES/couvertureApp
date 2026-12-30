@@ -121,6 +121,7 @@ clesApiRouter.get(
         orangeMoneyOnly: p.orangeMoneyOnly,
         cleStandard: p.apiKeys.some((k) => k.canal === "standard"),
         cleOrange: p.apiKeys.some((k) => k.canal === "orange_money"),
+        cleOcabs: p.apiKeys.some((k) => k.canal === "ocabs"),
       }))
     );
   })
@@ -152,7 +153,7 @@ clesApiRouter.get(
 
 const creationSchema = apiKeyCreateSchema.extend({
   partenaireId: z.string().min(1),
-  canal: z.enum(["standard", "orange_money"]).default("standard"),
+  canal: z.enum(["standard", "orange_money", "ocabs"]).default("standard"),
   // Clé Orange Money : portées fixes, le formulaire n'en envoie pas.
   scopes: apiKeyCreateSchema.shape.scopes.optional(),
 });
@@ -162,7 +163,7 @@ clesApiRouter.post(
   "/",
   asyncHandler(async (req: AuthedRequest, res) => {
     const { partenaireId, canal, ...data } = creationSchema.parse(req.body);
-    if (canal === "standard" && !data.scopes?.length) {
+    if (canal !== "orange_money" && !data.scopes?.length) {
       return res.status(400).json({ error: "Choisissez au moins une portée." });
     }
     try {

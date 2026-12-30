@@ -1,4 +1,5 @@
 import { prisma } from "../db.js";
+import { CODES_PRODUITS_OCABS } from "./ocabs.js";
 import { sendSMS, messageRappelEcheance, messageRappelEcheanceOrange, lienClientRelax } from "./notify.js";
 import { estProduitOrange, PRODUITS_API_ORANGE } from "./partnerOrangeProducts.js";
 
@@ -37,8 +38,13 @@ export async function envoyerRelancesEcheance(
 
     const [generiques, accidents, incendies] = await Promise.all([
       prisma.souscription.findMany({
-        // Le Voyage de la clé Orange ne se renouvelle pas : aucun rappel.
-        where: { waveStatut: "confirme", dateFin: plage, produit: { code: { not: PRODUITS_API_ORANGE.VOYAGE } } },
+        // Le Voyage de la clé Orange ne se renouvelle pas, les adhésions O'CABS sont payées chaque jour par
+        // prélèvement O'CABS (leur échéance avance toute seule) : aucun rappel.
+        where: {
+          waveStatut: "confirme",
+          dateFin: plage,
+          produit: { code: { notIn: [PRODUITS_API_ORANGE.VOYAGE, ...CODES_PRODUITS_OCABS] } },
+        },
         select: { telephone: true, prenom: true, produit: { select: { code: true, libelle: true } } },
       }),
       prisma.souscriptionAccident.findMany({

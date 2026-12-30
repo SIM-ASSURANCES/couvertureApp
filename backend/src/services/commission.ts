@@ -1,4 +1,6 @@
 import { estProduitOrange } from "./partnerOrangeProducts.js";
+// Adhésions O'CABS : prime journalière cumulée, commission suivie jour par jour (page O'CABS, services/ocabs.ts).
+import { CODES_PRODUITS_OCABS } from "./ocabs.js";
 import { produitsDeGestion } from "./sousBranches.js";
 import { prisma } from "../db.js";
 import { detailMensuelTarifFixe } from "./periodiciteDommages.js";
@@ -142,7 +144,7 @@ async function commissionSouscriptionsGeneriques(
     // commissionSouscriptionsDynamiques, sur leur prime nette HT. Sans cette
     // exclusion, ils étaient comptés une 2e fois ici, sur le TTC (pas de
     // TarifProduit → repli sur montantPrime) avec le taux par défaut de 20 %.
-    where: { ...where, waveStatut: "confirme", produit: { code: { notIn: [...PRODUITS_COMMISSION_DYNAMIQUE] } } },
+    where: { ...where, waveStatut: "confirme", produit: { code: { notIn: [...PRODUITS_COMMISSION_DYNAMIQUE, ...CODES_PRODUITS_OCABS] } } },
     _count: { _all: true },
     // Pondère par le nombre de paiements confirmés (1er + renouvellements —
     // produits à formule unique, RelaxMoto/Auto restent toujours à 1, voir
@@ -246,7 +248,7 @@ async function commissionSouscriptionsGeneriquesParAgent(
   const groups = await prisma.souscription.groupBy({
     by: ["agentDistributionId", "produitId", "montantPrime"],
     // Hors produits à devis calculé — voir commissionSouscriptionsGeneriques.
-    where: { ...where, waveStatut: "confirme", produit: { code: { notIn: [...PRODUITS_COMMISSION_DYNAMIQUE] } } },
+    where: { ...where, waveStatut: "confirme", produit: { code: { notIn: [...PRODUITS_COMMISSION_DYNAMIQUE, ...CODES_PRODUITS_OCABS] } } },
     _count: { _all: true },
     _sum: { nombrePaiements: true },
   });

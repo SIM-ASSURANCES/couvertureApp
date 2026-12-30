@@ -48,6 +48,8 @@ enum EnvApiKey {
 enum CanalApiPartenaire {
   standard
   orange_money
+  // API dédiée à O'CABS (2026-12-30) : packs Chauffeur/Livreur, prime journalière prélevée par O'CABS.
+  ocabs
 }
 
 enum StatutApiKey {
@@ -865,7 +867,9 @@ model Souscription {
   // Devis dont cette souscription est issue (parcours "Mes devis" du
   // partenaire/agent) — absent pour une souscription née directement du QR
   // public. Voir Cotation ci-dessous.
-  cotation Cotation?
+  cotation    Cotation?
+  // Jours payés d'une adhésion O'CABS (services/ocabs.ts) — vide pour tous les autres produits.
+  primesOcabs PrimeJourOcabs[]
 
   @@index([produitId, waveStatut, createdAt])
   @@index([partenaireId, createdAt])
@@ -1116,6 +1120,8 @@ model SinistreRelax {
   dateSurvenance         DateTime
   description            String?
   photosAccidentUrls     String[]              @default([])
+  // Pièces que le gestionnaire réclame encore (2026-12-30, API O'CABS : renvoyées au partenaire).
+  piecesManquantes       String[]              @default([])
   statut                 StatutSinistreRelax   @default(declare)
   motifRejet             String?
   // Analyse anti-fraude IA (OpenRouter) — voir services/fraudeIA.ts. Purement
@@ -1817,4 +1823,30 @@ model DemandeSanteGroupe {
   traiteePar              String?
 
   @@index([createdAt])
+}
+
+/**
+ * Prime journalière d'une adhésion O'CABS (2026-12-30). O'CABS prélève la prime sur les gains du
+ * chauffeur ou du livreur puis la déclare jour par jour (POST /api/partner/v1/ocabs/primes).
+ * Règle métier : un jour n'est couvert QUE s'il porte une ligne « preleve » — jour sans prélèvement,
+ * jour non couvert. Une ligne par (adhésion, jour) : un lot renvoyé ne compte jamais deux fois.
+ * Les montants de commission sont gardés exacts (Float) : arrondir chaque jour fausserait le relevé.
+ */
+model PrimeJourOcabs {
+  id               String       @id @default(uuid())
+  souscriptionId   String
+  souscription     Souscription @relation(fields: [souscriptionId], references: [id], onDelete: Cascade)
+  jour             DateTime     @db.Date
+  statut           String // "preleve" | "echec"
+  montant          Int // prime TTC prélevée (0 si échec)
+  primeHT          Float
+  commission       Float // part O'CABS : taux du pack × prime HT
+  montantAReverser Float // montant − commission, dû à SIM
+  reference        String? // référence de prélèvement O'CABS
+  motifEchec       String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([souscriptionId, jour])
+  @@index([jour, statut])
 }

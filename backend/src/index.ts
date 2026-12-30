@@ -1,4 +1,6 @@
 import "dotenv/config";
+import { ocabsAdminRouter } from "./routes/ocabsAdmin.js";
+import { signalerPrimesManquantes } from "./services/ocabs.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -126,6 +128,8 @@ app.use("/api/public/imf", publicLimiter, publicImfRouter);
 app.use("/api/partenaires", partenairesRouter);
 // Page « API » : toutes les clés de l'API partenaire — Super Administrateur global seulement (garde dans le routeur).
 app.use("/api/cles-api", clesApiRouter);
+// Suivi des adhésions O'CABS (adhérents, primes journalières, commissions) — routes/ocabsAdmin.ts.
+app.use("/api/ocabs-admin", ocabsAdminRouter);
 // Incendie/Accident et Relax sont deux branches métier distinctes : ces routeurs
 // exposent des données exclusives à chacune, donc restreints à l'admin ayant la
 // branche correspondante (un SUPER_ADMIN a toujours accès aux deux).
@@ -230,6 +234,16 @@ cron.schedule(
   "5 0 * * *",
   () => {
     envoyerRelancesEcheance([0]).catch((e) => console.error("[relances] erreur (J-0)", e));
+  },
+  { timezone: "Africa/Abidjan" }
+);
+
+// API O'CABS : rappel à O'CABS des adhésions dont la prime de la veille n'est pas prélevée (déclarable
+// jusqu'à minuit, sinon le jour reste non couvert) — voir services/ocabs.ts.
+cron.schedule(
+  "0 10 * * *",
+  () => {
+    signalerPrimesManquantes().catch((e) => console.error("[ocabs] primes manquantes", e));
   },
   { timezone: "Africa/Abidjan" }
 );

@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { z } from "zod";
-import type { PartnerApiKey } from "@prisma/client";
+import type { CanalApiPartenaire, PartnerApiKey } from "@prisma/client";
 import { prisma } from "../db.js";
 import { logAction } from "../journal.js";
 import { genererCleApi, SCOPES_API, EVENEMENTS_WEBHOOK } from "../apiKey.js";
@@ -82,18 +82,19 @@ export function vueCleApi(c: PartnerApiKey) {
 
 /**
  * Crée une clé pour le partenaire et révoque la clé active précédente du même canal.
- * Clé standard : refusée aux partenaires limités à Orange Money. Clé Orange Money :
+ * Clé standard ou O'CABS : refusée aux partenaires limités à Orange Money. Clé O'CABS : mêmes réglages
+ * qu'une clé standard (portées, webhook), catalogue limité aux packs O'CABS (cataloguePartenaire.ts). Clé Orange Money :
  * toutes les portées et tous les événements, sans webhook (comportement d'origine).
  */
 export async function creerCleApi(
   adminId: string,
   partenaireId: string,
-  canal: "standard" | "orange_money",
+  canal: CanalApiPartenaire,
   data: DonneesCreationCle
 ): Promise<{ cle: PartnerApiKey; secret: string; webhookSecret: string | null }> {
   const p = await prisma.partenaire.findUnique({ where: { id: partenaireId } });
   if (!p) throw new ErreurCleApi(404, "Introuvable");
-  if (canal === "standard" && p.orangeMoneyOnly) {
+  if (canal !== "orange_money" && p.orangeMoneyOnly) {
     throw new ErreurCleApi(403, "Ce partenaire est limité aux produits Orange Money via API.");
   }
 

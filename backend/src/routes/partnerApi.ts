@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { ocabsApiRouter } from "./ocabsApi.js";
 import type { Response } from "express";
 import { z, ZodError } from "zod";
 import { Prisma, TypeDocument } from "@prisma/client";
@@ -60,6 +61,7 @@ import { bordereauEmis, telechargerFichierCarte } from "../services/carteNovelia
 import { emettreWebhook } from "../services/partnerWebhook.js";
 import { analyserSouscriptionApiIA } from "../services/fraudeIA.js";
 import { openapiPartnerV1 } from "../openapi/partnerV1.js";
+import { openapiOcabsV1 } from "../openapi/ocabsV1.js";
 import { genererPdfContrat, typeContratDuProduit } from "./contrats.js";
 import { chargerDonneesFacture, emettreFacture } from "../services/facture.js";
 import { renderFactureHtml } from "../services/factureHtml.js";
@@ -121,6 +123,22 @@ partnerApiRouter.get("/v1/docs", (_req, res) => {
   );
 });
 
+// Documentation de l'API O'CABS — publique elle aussi (aucune donnée, seulement le contrat d'interface).
+partnerApiRouter.get("/v1/ocabs/openapi.json", (_req, res) => {
+  res.json(openapiOcabsV1);
+});
+partnerApiRouter.get("/v1/ocabs/docs", (_req, res) => {
+  res.type("html").send(
+    `<!doctype html><html lang="fr"><head><meta charset="utf-8">` +
+      `<title>API O'CABS — SIM Assurances</title>` +
+      `<meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `</head><body style="margin:0">` +
+      `<redoc spec-url="openapi.json"></redoc>` +
+      `<script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script>` +
+      `</body></html>`
+  );
+});
+
 // Limite d'abord (par IP tant que req.partner n'est pas encore posé — voir
 // security.ts::partnerLimiter — pour que les tentatives avec une clé
 // invalide soient elles aussi comptabilisées, audit sécurité 2026-09-11),
@@ -129,6 +147,21 @@ partnerApiRouter.get("/v1/docs", (_req, res) => {
 partnerApiRouter.use(partnerLimiter);
 partnerApiRouter.use(requireApiKey());
 partnerApiRouter.use(journaliserRequetesPartenaire());
+
+// API O'CABS (2026-12-30) : une clé de canal « ocabs » n'atteint que /v1/ping et /v1/ocabs/* ; les autres
+// clés n'atteignent jamais /v1/ocabs/*. Deux API, un seul socle (clé, limiteur, journal, idempotence).
+partnerApiRouter.use((req: PartnerRequest, res, next) => {
+  const routeOcabs = req.path === "/v1/ocabs" || req.path.startsWith("/v1/ocabs/");
+  const estOcabs = req.partner?.canal === "ocabs";
+  if (estOcabs && !routeOcabs && req.path !== "/v1/ping") {
+    return apiError(res, 403, "canal_api_invalide", "Cette clé est réservée à l'API O'CABS (/v1/ocabs).");
+  }
+  if (!estOcabs && routeOcabs) {
+    return apiError(res, 403, "canal_api_invalide", "L'API O'CABS demande une clé O'CABS.");
+  }
+  next();
+});
+partnerApiRouter.use("/v1/ocabs", ocabsApiRouter);
 
 /** Produits vendus à la période (curseur de durée) — les autres sont payés en une fois. */
 const PRODUITS_CYCLE = new Set(["relaxmoto", "relaxauto"]);

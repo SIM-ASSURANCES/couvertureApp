@@ -38,6 +38,11 @@ export const EVENEMENTS_WEBHOOK = [
   "souscription.rejetee",
   // Renouvellement payé par l'API (Peya pay ou encaissement du partenaire), 2026-11-24.
   "souscription.renouvelee",
+  // API O'CABS (2026-12-30, routes/ocabsApi.ts) : adhésions à prime journalière et sinistres.
+  "adhesion.activee",
+  "adhesion.resiliee",
+  "prime.manquante",
+  "sinistre.statut_modifie",
 ] as const;
 export type EvenementWebhook = (typeof EVENEMENTS_WEBHOOK)[number];
 

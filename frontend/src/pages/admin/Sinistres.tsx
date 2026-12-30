@@ -38,6 +38,8 @@ interface Sinistre {
   montantRegle: number | null;
   dateReglement: string | null;
   referenceReglement: string | null;
+  // Pièces que le gestionnaire réclame encore (renvoyées à O'CABS pour ses adhérents).
+  piecesManquantes?: string[];
   declareParAdmin: boolean;
 }
 
@@ -100,6 +102,8 @@ export default function Sinistres() {
   const [montant, setMontant] = useState("");
   const [dateReglement, setDateReglement] = useState(aujourdhui());
   const [reference, setReference] = useState("");
+  // Pièces manquantes : une par ligne, éditées dans le détail du sinistre.
+  const [pieces, setPieces] = useState<string | null>(null);
   const anneeCourante = new Date().getFullYear();
   const [anneeSP, setAnneeSP] = useState(String(anneeCourante));
 
@@ -114,6 +118,23 @@ export default function Sinistres() {
     setAfficherRejet(false);
     setMotifRejet("");
     setSaisieReglement(false);
+    setPieces(null);
+  }
+
+  async function enregistrerPieces(s: Sinistre) {
+    const liste = (pieces ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+    setEnvoi(true);
+    try {
+      await api.patch(`/assurances-branche/sinistres/${s.id}/pieces-manquantes`, { piecesManquantes: liste });
+      notify(liste.length ? "Pièces manquantes enregistrées ✓" : "Plus aucune pièce manquante ✓");
+      setDetail({ ...s, piecesManquantes: liste });
+      setPieces(null);
+      reload();
+    } catch (err) {
+      notify((err as Error).message);
+    } finally {
+      setEnvoi(false);
+    }
   }
 
   function ouvrirSaisieReglement(s: Sinistre) {
@@ -382,6 +403,33 @@ export default function Sinistres() {
                 )}
               </tbody>
             </table>
+
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <span className="muted" style={{ fontSize: 12.5, fontWeight: 600 }}>Pièces manquantes</span>
+                {pieces === null && detail.statut !== "traite" && detail.statut !== "rejete" && (
+                  <button type="button" className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12.5 }} onClick={() => setPieces((detail.piecesManquantes ?? []).join("\n"))}>
+                    Modifier
+                  </button>
+                )}
+              </div>
+              {pieces === null ? (
+                (detail.piecesManquantes ?? []).length ? (
+                  <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{detail.piecesManquantes!.map((p) => <li key={p}>{p}</li>)}</ul>
+                ) : (
+                  <div className="muted" style={{ fontSize: 13 }}>Aucune pièce réclamée.</div>
+                )
+              ) : (
+                <>
+                  <textarea className="input" rows={4} value={pieces} onChange={(e) => setPieces(e.target.value)} placeholder={"Une pièce par ligne, ex.\nCertificat médical\nFacture de l'hôpital"} aria-label="Pièces manquantes, une par ligne" style={{ width: "100%", resize: "vertical" }} />
+                  <div className="muted" style={{ fontSize: 12, margin: "4px 0 8px" }}>Une pièce par ligne. Laissez vide si plus rien ne manque. Pour un adhérent O'CABS, la liste lui est transmise automatiquement.</div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button type="button" className="btn btn-primary" disabled={envoi} onClick={() => enregistrerPieces(detail)}>Enregistrer</button>
+                    <button type="button" className="btn btn-ghost" disabled={envoi} onClick={() => setPieces(null)}>Annuler</button>
+                  </div>
+                </>
+              )}
+            </div>
 
             {detail.pieceIdentiteUrl && (
               <div style={{ marginBottom: 16 }}>

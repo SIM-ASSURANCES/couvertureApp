@@ -1,4 +1,5 @@
 import type { Produit } from "@prisma/client";
+import { CODES_PRODUITS_OCABS } from "./ocabs.js";
 import type { CanalApiPartenaire, Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import {
@@ -43,6 +44,7 @@ export const PRODUITS_EXPOSES_API = new Set([
 export const PRODUITS_EXPOSES_API_ORANGE = new Set(CODES_PRODUITS_API_ORANGE);
 
 export function codesApiParCanal(canal: CanalApiPartenaire): Set<string> {
+  if (canal === "ocabs") return CODES_PRODUITS_OCABS;
   return canal === "orange_money" ? PRODUITS_EXPOSES_API_ORANGE : PRODUITS_EXPOSES_API;
 }
 
@@ -53,7 +55,10 @@ export function codesApiParCanal(canal: CanalApiPartenaire): Set<string> {
  */
 export function filtreProduitsDuCanal(canal: CanalApiPartenaire): Prisma.ProduitWhereInput {
   const codes = [...CODES_PRODUITS_API_ORANGE] as string[];
-  return canal === "orange_money" ? { code: { in: codes } } : { code: { notIn: codes } };
+  const codesOcabs = [...CODES_PRODUITS_OCABS];
+  if (canal === "ocabs") return { code: { in: codesOcabs } };
+  // Une clé standard ne relit jamais les ventes Orange ni les adhésions O'CABS du même partenaire.
+  return canal === "orange_money" ? { code: { in: codes } } : { code: { notIn: [...codes, ...codesOcabs] } };
 }
 
 /**

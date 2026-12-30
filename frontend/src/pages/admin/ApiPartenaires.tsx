@@ -14,7 +14,7 @@ import { useAuth } from "../../auth";
  * Données : GET/POST/PATCH /cles-api (backend/src/routes/clesApi.ts).
  */
 
-type Canal = "standard" | "orange_money";
+type Canal = "standard" | "orange_money" | "ocabs";
 interface CleApi {
   id: string;
   canal: Canal;
@@ -50,6 +50,7 @@ interface PartenaireApi {
   orangeMoneyOnly: boolean;
   cleStandard: boolean;
   cleOrange: boolean;
+  cleOcabs: boolean;
 }
 interface Activite {
   requetes: { id: string; methode: string; chemin: string; statusCode: number; ip: string | null; dureeMs: number; createdAt: string }[];
@@ -71,8 +72,16 @@ const EVENEMENTS = [
   { v: "souscription.rejetee", l: "Souscription rejetée" },
   { v: "souscription.renouvelee", l: "Souscription renouvelée" },
 ];
+// Événements de l'API O'CABS (adhésions à prime journalière) — proposés pour une clé O'CABS.
+const EVENEMENTS_OCABS = [
+  { v: "adhesion.activee", l: "Adhésion activée" },
+  { v: "adhesion.resiliee", l: "Adhésion résiliée" },
+  { v: "prime.manquante", l: "Prime du jour non prélevée" },
+  { v: "sinistre.statut_modifie", l: "Sinistre mis à jour" },
+];
+const evenementsDuCanal = (c: Canal) => (c === "ocabs" ? EVENEMENTS_OCABS : EVENEMENTS);
 
-const libelleCanal = (c: Canal) => (c === "orange_money" ? "Orange Money" : "Standard");
+const libelleCanal = (c: Canal) => (c === "orange_money" ? "Orange Money" : c === "ocabs" ? "O'CABS" : "Standard");
 const pourcent = (n: number, total: number) => (total > 0 ? `${((n / total) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % des appels` : "Aucun appel");
 
 function Fenetre({ titre, onClose, largeur = 560, children }: { titre: ReactNode; onClose: () => void; largeur?: number; children: ReactNode }) {
@@ -144,14 +153,19 @@ function FormulaireCle({ cle, onClose, onFait }: {
   const [ips, setIps] = useState((cle?.ipAllowlist ?? []).join("\n"));
   const [expireAt, setExpireAt] = useState(cle?.expireAt ? cle.expireAt.slice(0, 10) : "");
   const [webhookUrl, setWebhookUrl] = useState(cle?.webhookUrl ?? "");
-  const [evenements, setEvenements] = useState<string[]>(cle?.webhookEvents.length ? cle.webhookEvents : EVENEMENTS.map((e) => e.v));
+  const [evenements, setEvenements] = useState<string[]>(cle?.webhookEvents.length ? cle.webhookEvents : evenementsDuCanal(cle?.canal ?? "standard").map((e) => e.v));
   const [regenererSecretWebhook, setRegenererSecretWebhook] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState("");
 
   const partenaire = (partenaires ?? []).find((p) => p.id === partenaireId);
   const orange = canal === "orange_money";
-  const remplaceCle = partenaire && (orange ? partenaire.cleOrange : partenaire.cleStandard);
+  const remplaceCle = partenaire && (orange ? partenaire.cleOrange : canal === "ocabs" ? partenaire.cleOcabs : partenaire.cleStandard);
+  const choisirCanal = (c: Canal) => {
+    setCanal(c);
+    setEvenements(evenementsDuCanal(c).map((e) => e.v));
+    if (c === "orange_money") setEnvironnement("test");
+  };
   const basculer = (liste: string[], v: string) => (liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v]);
   const listeIps = () => ips.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
   const expirationIso = () => (expireAt ? new Date(`${expireAt}T23:59:59.000Z`).toISOString() : null);
@@ -202,7 +216,7 @@ function FormulaireCle({ cle, onClose, onFait }: {
             <select id="api-partenaire" className="select" value={partenaireId} onChange={(e) => {
               setPartenaireId(e.target.value);
               const p = (partenaires ?? []).find((x) => x.id === e.target.value);
-              if (p?.orangeMoneyOnly) { setCanal("orange_money"); setEnvironnement("test"); }
+              if (p?.orangeMoneyOnly) choisirCanal("orange_money");
             }}>
               <option value="">— Choisir —</option>
               {(partenaires ?? []).map((p) => (
@@ -215,9 +229,11 @@ function FormulaireCle({ cle, onClose, onFait }: {
           <div className="field">
             <span className="label">Type de clé</span>
             <div style={{ display: "flex", gap: 8 }}>
-              <button type="button" className={`btn ${!orange ? "btn-primary" : "btn-ghost"}`} disabled={partenaire?.orangeMoneyOnly} onClick={() => setCanal("standard")}>API standard</button>
-              <button type="button" className={`btn ${orange ? "btn-primary" : "btn-ghost"}`} onClick={() => { setCanal("orange_money"); setEnvironnement("test"); }}>API Orange Money</button>
+              <button type="button" className={`btn ${canal === "standard" ? "btn-primary" : "btn-ghost"}`} disabled={partenaire?.orangeMoneyOnly} onClick={() => choisirCanal("standard")}>API standard</button>
+              <button type="button" className={`btn ${orange ? "btn-primary" : "btn-ghost"}`} onClick={() => choisirCanal("orange_money")}>API Orange Money</button>
+              <button type="button" className={`btn ${canal === "ocabs" ? "btn-primary" : "btn-ghost"}`} disabled={partenaire?.orangeMoneyOnly} onClick={() => choisirCanal("ocabs")}>API O'CABS</button>
             </div>
+            {canal === "ocabs" && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Packs Chauffeur et Livreur à prime journalière : cette clé n'ouvre que l'API O'CABS (/v1/ocabs).</div>}
             {partenaire?.orangeMoneyOnly && <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>Ce partenaire est limité aux produits Orange Money.</div>}
           </div>
           {remplaceCle && (
@@ -283,7 +299,7 @@ function FormulaireCle({ cle, onClose, onFait }: {
             <div className="field">
               <span className="label">Événements envoyés</span>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 6, marginTop: 4 }}>
-                {EVENEMENTS.map((ev) => (
+                {evenementsDuCanal(canal).map((ev) => (
                   <label key={ev.v} style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer", fontSize: 13 }}>
                     <input type="checkbox" checked={evenements.includes(ev.v)} onChange={() => setEvenements(basculer(evenements, ev.v))} />
                     {ev.l}
@@ -516,6 +532,7 @@ export default function ApiPartenaires() {
             <option value="">Tous les types</option>
             <option value="standard">API standard</option>
             <option value="orange_money">API Orange Money</option>
+            <option value="ocabs">API O'CABS</option>
           </select>
           <select className="select" style={{ width: 170 }} value={env} onChange={(e) => setEnv(e.target.value as typeof env)} aria-label="Environnement">
             <option value="">Production et test</option>
@@ -564,7 +581,7 @@ export default function ApiPartenaires() {
                       </td>
                       <td>
                         <div style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
-                          <Badge kind={c.canal === "orange_money" ? "warning" : "info"}>{libelleCanal(c.canal)}</Badge>
+                          <Badge kind={c.canal === "orange_money" ? "warning" : c.canal === "ocabs" ? "success" : "info"}>{libelleCanal(c.canal)}</Badge>
                           <Badge kind={c.environnement === "live" ? "success" : "neutral"}>{c.environnement === "live" ? "Production" : "Test"}</Badge>
                         </div>
                       </td>

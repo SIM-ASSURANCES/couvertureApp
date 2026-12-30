@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { estProduitOcabs, notifierSinistreOcabs } from "../services/ocabs.js";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { prisma } from "../db.js";
@@ -575,6 +576,9 @@ assurancesBrancheRouter.post(
       include: { produit: { select: { code: true, sousBranche: true, apiOnly: true } } },
     });
     if (!s) return res.status(404).json({ error: "Introuvable" });
+    if (estProduitOcabs(s.produit.code)) {
+      return res.status(400).json({ error: "Les adhésions O'CABS sont payées chaque jour par prélèvement O'CABS : pas de renouvellement." });
+    }
     // Produits Orange Money : payés uniquement par Orange Money — jamais de lien Wave.
     if (s.produit.apiOnly) {
       return res.status(400).json({ error: "Les produits Orange Money ne se renouvellent pas par un lien Wave." });
@@ -1045,6 +1049,7 @@ async function enrichirSinistres(
       montantRegle: r.montantRegle,
       dateReglement: r.dateReglement,
       referenceReglement: r.referenceReglement,
+      piecesManquantes: r.piecesManquantes,
       declareParAdmin: r.declareParAdminId != null,
       createdAt: r.createdAt,
       clientNom,
@@ -1117,6 +1122,7 @@ assurancesBrancheRouter.patch(
       objetId: updated.id,
       valeurApres: { statut: updated.statut, motifRejet: updated.motifRejet },
     });
+    await notifierSinistreOcabs(updated.id);
     res.json(updated);
   })
 );
@@ -1164,6 +1170,36 @@ assurancesBrancheRouter.post(
         : undefined,
       valeurApres: { montantRegle: updated.montantRegle, dateReglement: updated.dateReglement, referenceReglement: updated.referenceReglement },
     });
+    await notifierSinistreOcabs(updated.id);
+    res.json(updated);
+  })
+);
+
+/**
+ * Pièces manquantes d'un dossier (2026-12-30) : liste libre que le gestionnaire tient à jour (vide = rien
+ * ne manque). Renvoyée à O'CABS par l'API et poussée par webhook pour l'afficher dans « Mon assurance ».
+ */
+const piecesManquantesSchema = z.object({
+  piecesManquantes: z.array(z.string().trim().min(1, "Pièce vide.").max(200, "Libellé de pièce trop long.")).max(20, "20 pièces au plus."),
+});
+assurancesBrancheRouter.patch(
+  "/sinistres/:id/pieces-manquantes",
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const parsed = piecesManquantesSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Données invalides" });
+    const sinistre = await prisma.sinistreRelax.findUnique({ where: { id: req.params.id } });
+    if (!sinistre) return res.status(404).json({ error: "Introuvable" });
+    const pieces = [...new Set(parsed.data.piecesManquantes)];
+    const updated = await prisma.sinistreRelax.update({ where: { id: sinistre.id }, data: { piecesManquantes: pieces } });
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "modification",
+      objetType: "sinistre",
+      objetId: updated.id,
+      valeurAvant: { piecesManquantes: sinistre.piecesManquantes },
+      valeurApres: { piecesManquantes: updated.piecesManquantes },
+    });
+    await notifierSinistreOcabs(updated.id);
     res.json(updated);
   })
 );

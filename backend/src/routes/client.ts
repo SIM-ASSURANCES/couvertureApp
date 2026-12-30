@@ -1,4 +1,5 @@
 import { PRODUITS_API_ORANGE } from "../services/partnerOrangeProducts.js";
+import { estProduitOcabs } from "../services/ocabs.js";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
@@ -527,6 +528,9 @@ async function renouveler(req: AuthedRequest, res: import("express").Response) {
   // une nouvelle souscription, pas un renouvellement.
   if (s.produit.code === "relaxvoyage") {
     return res.status(400).json({ error: "RelaxVoyage ne se renouvelle pas : souscrivez un nouveau contrat pour votre prochain trajet." });
+  }
+  if (estProduitOcabs(s.produit.code)) {
+    return res.status(400).json({ error: "Ce contrat est payé chaque jour depuis l'application O'CABS : rien à renouveler ici." });
   }
   if (s.produit.code === PRODUITS_API_ORANGE.VOYAGE) {
     return res.status(400).json({ error: "L'assurance Voyage ne se renouvelle pas : souscrivez un nouveau contrat pour votre prochain trajet." });

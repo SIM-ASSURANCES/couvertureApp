@@ -1,4 +1,5 @@
 import { seedProduitsOrange } from "./services/seedProduitsOrange.js";
+import { seedProduitsOcabs } from "./services/ocabs.js";
 import { Prisma, PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { formuleRelaxAccidentsGenerale, type Classe, type CycleRelaxAccidentsGenerale } from "./services/relaxAccidentsGenerale.js";
@@ -1188,6 +1189,8 @@ async function main() {
   await seedCatalogueAssurancesAccidentsDommages();
   // Produits de la clé API Orange Money (créés s'ils manquent, jamais écrasés).
   await seedProduitsOrange(prisma);
+  // Packs de l'API O'CABS (Chauffeur, Livreur) — mêmes règles que ceux d'Orange.
+  await seedProduitsOcabs(prisma);
   await seedTauxCommissionAccidents();
   await corrigerCapitalGarantiIncendie();
   await corrigerEcheanceRelaxVoyage();

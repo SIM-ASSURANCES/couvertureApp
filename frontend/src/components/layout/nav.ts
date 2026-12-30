@@ -6,6 +6,7 @@ import {
   TrendingUp,
   ScrollText,
   KeyRound,
+  CarTaxiFront,
   Users,
   Settings,
   QrCode,
@@ -109,6 +110,8 @@ export const adminNav: AdminNavEntry[] = [
       { to: "/admin/administrateurs", label: "Administrateurs", icon: Users },
       // Clés de l'API partenaire — Super Administrateur global seulement (filtré dans AdminLayout).
       { to: "/admin/api", label: "API", icon: KeyRound },
+      // Adhésions de l'API O'CABS (primes journalières, commissions) — super-admins Incendie/Accident.
+      { to: "/admin/ocabs", label: "O'CABS", icon: CarTaxiFront },
       { to: "/admin/parametres", label: "Paramètres", icon: Settings },
     ],
   },
