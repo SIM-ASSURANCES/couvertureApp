@@ -52,7 +52,8 @@ export interface GarantiesRelaxAccidentsGenerale {
 
 const GARANTIES_PAR_GROUPE: Record<"bas" | "haut", GarantiesRelaxAccidentsGenerale> = {
   bas: { fraisMedicaux: 300_000, invaliditePermanenteTotale: 1_000_000, decesNonAccidentel: 500_000, decesAccidentel: 1_000_000 },
-  haut: { fraisMedicaux: 250_000, invaliditePermanenteTotale: 500_000, decesNonAccidentel: 250_000, decesAccidentel: 500_000 },
+  // Classes 3-4 : 200 000 depuis le 2026-12-30 (= FMP de la carte NOVELIA) — miroir de backend/src/services/relaxAccidentsGenerale.ts.
+  haut: { fraisMedicaux: 200_000, invaliditePermanenteTotale: 500_000, decesNonAccidentel: 250_000, decesAccidentel: 500_000 },
 };
 
 /** Classes 1 et 2 = groupe "bas" risque, classes 3 et 4 = groupe "haut" risque. */
