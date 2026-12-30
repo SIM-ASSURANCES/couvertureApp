@@ -877,6 +877,66 @@ assurancesBrancheRouter.patch(
   })
 );
 
+const photoPieceSchema = z.object({
+  pieceUrl: dataUrlImage,
+  produitType: z.enum(["generique", "incendie", "accident"]),
+});
+
+/**
+ * Remplace la photo de la pièce d'identité d'un client (2026-12-30), depuis
+ * la section « Pièces fournies par le client » du détail client — même régime
+ * que PATCH .../photo-carte (Super Administrateur seulement). Même lecture que
+ * GET /clients/:produitType/:id/photos, pour que la nouvelle photo soit celle
+ * affichée ensuite : champ `pieceIdentiteUrl` des modèles historiques ; pour
+ * le générique, ce champ s'il est rempli (ventes API partenaire), sinon un
+ * nouveau document du MÊME type que la pièce actuelle (CNI par défaut) — tous
+ * les lecteurs (contrat, NOVELIA, fraude IA, espace client) prennent le plus
+ * récent. Le journal n'enregistre jamais l'image elle-même.
+ */
+assurancesBrancheRouter.patch(
+  "/souscriptions/:id/photo-piece",
+  requireAnySuperAdmin,
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const { pieceUrl, produitType } = photoPieceSchema.parse(req.body);
+    const id = req.params.id;
+    let typePiece: string | null = null;
+
+    if (produitType === "incendie") {
+      const s = await prisma.souscriptionIncendie.findUnique({ where: { id }, select: { id: true } });
+      if (!s) return res.status(404).json({ error: "Souscription introuvable." });
+      await prisma.souscriptionIncendie.update({ where: { id }, data: { pieceIdentiteUrl: pieceUrl } });
+    } else if (produitType === "accident") {
+      const s = await prisma.souscriptionAccident.findUnique({ where: { id }, select: { id: true } });
+      if (!s) return res.status(404).json({ error: "Souscription introuvable." });
+      await prisma.souscriptionAccident.update({ where: { id }, data: { pieceIdentiteUrl: pieceUrl } });
+    } else {
+      const s = await prisma.souscription.findUnique({ where: { id }, select: { id: true, pieceIdentiteUrl: true } });
+      if (!s) return res.status(404).json({ error: "Souscription introuvable." });
+      if (s.pieceIdentiteUrl) {
+        await prisma.souscription.update({ where: { id }, data: { pieceIdentiteUrl: pieceUrl } });
+      } else {
+        const actuelle = await prisma.document.findFirst({
+          where: { souscriptionId: id, type: { in: ["CNI", "Permis", "Passeport", "Autres"] } },
+          orderBy: { createdAt: "desc" },
+          select: { type: true },
+        });
+        const type = actuelle?.type ?? "CNI";
+        typePiece = type;
+        await prisma.document.create({ data: { souscriptionId: id, type, url: pieceUrl } });
+      }
+    }
+
+    await logAction({
+      adminId: req.user!.sub,
+      typeAction: "modification",
+      objetType: "souscription_photo_piece",
+      objetId: id,
+      valeurApres: { produitType, ...(typePiece ? { typePiece } : {}) },
+    });
+    res.json({ ok: true });
+  })
+);
+
 /**
  * Supprime une souscription du modèle générique (RelaxMoto/Auto,
  * RelaxAccidents, RelaxVoyage, SecurHome+, SecurPro Dommages) — suppression
